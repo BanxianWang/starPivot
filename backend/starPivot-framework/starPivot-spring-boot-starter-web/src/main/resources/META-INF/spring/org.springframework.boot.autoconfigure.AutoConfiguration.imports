@@ -1,0 +1,7 @@
+com.starpivot.framework.apilog.config.StarPivotApiLogAutoConfiguration
+com.starpivot.framework.jackson.config.StarPivotJacksonAutoConfiguration
+com.starpivot.framework.swagger.config.StarPivotSwaggerAutoConfiguration
+com.starpivot.framework.web.config.StarPivotWebAutoConfiguration
+com.starpivot.framework.xss.config.StarPivotXssAutoConfiguration
+com.starpivot.framework.banner.config.StarPivotBannerAutoConfiguration
+com.starpivot.framework.encrypt.config.StarPivotApiEncryptAutoConfiguration

@@ -1,0 +1,63 @@
+server:
+  # 端口分配：48080 基座 / 48090 MES-MCP / 48092 ERP-MCP / 48094 WMS-MCP（本服务）/ 48095 WMS 调试实例
+  port: 48094
+  shutdown: graceful
+
+spring:
+  application:
+    name: starPivot-mcp-wms
+
+  # 只读数据源：账号 starpivot_mock_ro 在 MySQL 侧仅有 starpivot_wms_mock 的 SELECT 权限，
+  # 即使代码写错也无法落库。配置里的 read-only 只是第二道保险。
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${STARPIVOT_MCP_WMS_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_wms_mock?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&readOnly=true}
+    username: ${STARPIVOT_MCP_DB_USERNAME:starpivot_mock_ro}
+    password: ${STARPIVOT_MCP_DB_PASSWORD:change-me}
+    hikari:
+      pool-name: wms-mcp-ro
+      maximum-pool-size: 4
+      minimum-idle: 1
+      read-only: true
+      connection-timeout: 5000
+
+  ai:
+    mcp:
+      server:
+        enabled: true
+        name: starPivot-wms-mcp
+        version: 1.0.0
+        type: SYNC
+        # Streamable HTTP：单端点 /mcp，请求级会话（Mcp-Session-Id 头），与 MES/ERP 两个包一致。
+        protocol: STREAMABLE
+        request-timeout: 15s
+        instructions: >-
+          本服务是 starPivot（星枢）的 WMS-MCP 查询包，只覆盖 WMS 单系统，全部工具只读。
+          现有 4 个工具：wms_get_batch_stock（批次库存：可用量、冻结量、在检量分列返回，不合并、不计总额）、
+          wms_get_batch_history（批次出入库履历与汇总）、wms_get_batch_quality_state（批次检验结论与冻结记录）、
+          wms_query_material_stock（物料级库存：按物料编码列出全部批次与库存行，按单位分组合计，供齐套核查按子件取数）。
+          物料级合计只在全部库存行同单位且数量非空时给出；单位不一致时只给 unitGroups，齐套判定必须取与 BOM 单位一致的那一组，
+          不跨单位相加；登记为重复库存行的批次只标注不剔除。
+          工具返回中任何字段为 null 都表示「源系统未记录」，不是 0、不是空串、也不是「没有」；
+          不得用「在库减冻结」推算可用量，不得用相邻记录推算缺失时间，不得把「待定 / 待确认 / 待审」当成正常值。
+          引用数据前必须先读 warnings（本工具现算的数据质量提示）与 registeredIssues（数据方登记在 wms_dirty_log 的已知问题）。
+          批号要求完整值（BYYYYMMDDNNN 一类），精确匹配，不补零、不按相似度匹配；异形批号（2026-1116-001、LOT-26111801）
+          原样查询、原样返回，不做格式归一。
+          本服务同时返回冻结记录与库存冻结量：两者冲突时（例如冻结记录有效但库存冻结量为 0）只并列事实、以各自来源标注，
+          不替调用方裁决，也不自动补齐。跨系统引用（PO、WO、SO、IQC 契约号）只回显 WMS 侧原值，
+          校验与映射属于 T13/T18，不在本服务做。
+          主数据映射（FR-26）：编码 / 单位 / 批号 / 检验单归属以共享映射源 starpivot_mdm_mock
+          （sourceId=MDM-STARPIVOT-2026）为唯一口径，本包不维护本地映射表；解析不确定时由 MDM-MCP 返回 CONFLICT，
+          不得静默取默认值。
+        streamable-http:
+          mcp-endpoint: /mcp
+          keep-alive-interval: 30s
+
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    root: INFO
+    com.starpivot.mcp.wms: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

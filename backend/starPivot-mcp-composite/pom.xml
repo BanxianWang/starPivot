@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.starpivot</groupId>
+        <artifactId>starPivot-boot</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>starPivot-mcp-composite</artifactId>
+    <packaging>jar</packaging>
+
+    <name>${project.artifactId}</name>
+    <description>
+        领域服务层 composite-mcp（第五个查询包）：跨系统复合视图（齐套 / 追溯 / 工单质量）。
+        本服务不连接任何业务数据源，只通过 MCP 调用前四个查询包（MES / ERP / WMS / QMS）代取数据，
+        在服务端完成字段对齐、单位对齐与缺口计算（FR-23）。
+        口径：不补默认值、不跨单位相加、冲突并列不裁决、缺失原样返回 null。
+    </description>
+
+    <properties>
+        <spring-ai.version>1.1.5</spring-ai.version>
+        <!-- 与 spring-ai-starter-mcp-server-webmvc:1.1.5 依赖的 mcp-spring-webmvc 0.17.0 对齐 -->
+        <mcp-sdk.version>0.17.0</mcp-sdk.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <!-- 作为 MCP 服务端，把自己注册成第五个只读查询包 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+            <version>${spring-ai.version}</version>
+        </dependency>
+        <!-- 作为 MCP 客户端，调用前四个查询包（客户端传输实现在 mcp-core，服务端 starter 已传递引入，这里显式声明避免传递性依赖变动） -->
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-core</artifactId>
+            <version>${mcp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-json-jackson2</artifactId>
+            <version>${mcp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>${project.artifactId}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring.boot.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

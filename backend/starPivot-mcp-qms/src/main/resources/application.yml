@@ -1,0 +1,63 @@
+server:
+  # 端口分配：48080 基座 / 48090 MES-MCP / 48092 ERP-MCP / 48094 WMS-MCP / 48096 QMS-MCP（本服务）/ 48097 QMS 调试实例
+  port: 48096
+  shutdown: graceful
+
+spring:
+  application:
+    name: starPivot-mcp-qms
+
+  # 只读数据源：账号 starpivot_mock_ro 在 MySQL 侧仅有 starpivot_qms_mock 的 SELECT 权限，
+  # 即使代码写错也无法落库。配置里的 read-only 只是第二道保险。
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${STARPIVOT_MCP_QMS_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_qms_mock?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&readOnly=true}
+    username: ${STARPIVOT_MCP_DB_USERNAME:starpivot_mock_ro}
+    password: ${STARPIVOT_MCP_DB_PASSWORD:change-me}
+    hikari:
+      pool-name: qms-mcp-ro
+      maximum-pool-size: 4
+      minimum-idle: 1
+      read-only: true
+      connection-timeout: 5000
+
+  ai:
+    mcp:
+      server:
+        enabled: true
+        name: starPivot-qms-mcp
+        version: 1.0.0
+        type: SYNC
+        # Streamable HTTP：单端点 /mcp，请求级会话（Mcp-Session-Id 头），与 MES/ERP/WMS 三个包一致。
+        protocol: STREAMABLE
+        request-timeout: 15s
+        instructions: >-
+          本服务是 starPivot（星枢）的 QMS-MCP 查询包，只覆盖 QMS 单系统，全部工具只读。
+          现有 3 个工具：qms_get_iqc_result（按批次或检验单查来料检验：检验项目、实测值、判定结论、检验员、检验时间）、
+          qms_get_process_defect（按工单查制程不良：工序、不良代码、数量、发现时间、处理方式，并带出同工单的 IPQC 工序判定）、
+          qms_get_ncr（按不合格品单号 / 批次 / 工单查不合格品单，并带出关联的 8D/CAPA 摘要）。
+          工具返回中任何字段为 null 都表示「源系统未记录」，不是 0、不是空串、也不是「没有」；
+          判定结论「待定」归一为 PENDING 但保留原值；「特采」「NG」这类枚举外的值原样返回并标注，不得映射成让步接收 / FAIL；
+          不得用同时段相邻记录推算缺失的检验员、检验时间、不良数量，不得按批量与抽样数反推实测值。
+          引用数据前必须先读 warnings（本工具现算的数据质量提示）与 registeredIssues（数据方登记在 qms_dirty_log 的已知问题）。
+          本服务同时返回 conflicts：这是 FR-15 冲突样本登记册（qms_conflict_catalog）里与本次查询主体相关的条目，
+          每条都带两侧来源系统、记录键、原值与 fr15Expectation（并列呈现、标注来源、不做裁决）。
+          冲突只并列陈述，不选边、不取平均、不替调用方下结论；同一检验单被多个批次引用（一号两批）、
+          NCR 状态与 CAPA 状态不一致、NCR 关闭时间早于开具时间、同一不良数量在 MES 与 QMS 不一致，都属于已登记的冲突样本。
+          批号、工单号、检验单号、NCR 号一律精确匹配（去空白、统一大写），不补零、不按相似度匹配；
+          异形批号（2026-1116-001、LOT-26111801）原样查询、原样返回。跨系统校验与映射属于 T18/T19，不在本服务做。
+          主数据映射（FR-26）：编码 / 单位 / 批号 / 检验单归属以共享映射源 starpivot_mdm_mock
+          （sourceId=MDM-STARPIVOT-2026）为唯一口径，本包不维护本地映射表；解析不确定时由 MDM-MCP 返回 CONFLICT，
+          不得静默取默认值。
+        streamable-http:
+          mcp-endpoint: /mcp
+          keep-alive-interval: 30s
+
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    root: INFO
+    com.starpivot.mcp.qms: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

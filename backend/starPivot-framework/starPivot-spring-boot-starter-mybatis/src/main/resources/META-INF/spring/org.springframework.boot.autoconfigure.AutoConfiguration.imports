@@ -1,0 +1,3 @@
+com.starpivot.framework.datasource.config.StarPivotDataSourceAutoConfiguration
+com.starpivot.framework.mybatis.config.StarPivotMybatisAutoConfiguration
+com.starpivot.framework.translate.config.StarPivotTranslateAutoConfiguration

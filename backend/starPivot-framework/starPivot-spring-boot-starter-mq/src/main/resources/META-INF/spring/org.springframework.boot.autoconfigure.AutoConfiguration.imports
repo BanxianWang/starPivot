@@ -1,0 +1,3 @@
+com.starpivot.framework.mq.redis.config.StarPivotRedisMQProducerAutoConfiguration
+com.starpivot.framework.mq.redis.config.StarPivotRedisMQConsumerAutoConfiguration
+com.starpivot.framework.mq.rabbitmq.config.StarPivotRabbitMQAutoConfiguration

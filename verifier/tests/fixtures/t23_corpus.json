@@ -1,0 +1,1817 @@
+{
+ "generatedAt": "2026-12-21T14:29:55+08:00",
+ "module": "T23 Verifier 数值抽取器来源语料",
+ "source": "composite-mcp http://127.0.0.1:48100/mcp",
+ "answerSource": "logs/t22_regression.json",
+ "toolCount": 4,
+ "tools": [
+  "composite_get_batch_trace",
+  "composite_get_sources",
+  "composite_get_wo_kitting",
+  "composite_get_wo_quality"
+ ],
+ "scenarios": {
+  "S1": {
+   "role": "齐套核查",
+   "roleId": 7,
+   "question": "工单 WO-20261126-001（FG-1202，计划 600 PCS）的物料齐套吗？哪些料还在检验中？",
+   "answer": "## 结论\n\n**不齐套（verdict = SHORT）**：5 个子件中 2 项缺料 —— SA-1104 缺 850 SET（冻结 300、可用 350 < 需求 1200），RM-0004 缺 800 PCS（在检 800、可用 1600 < 需求 2400）。仍在检验/待判定的批次 2 个：RM-0004 批 B20261114003 在检 800 PCS（IQC-2026-0030 判定 PENDING）、RM-0030 批 B20261105004 在检 100 PCS（WMS/QMS 结论均为 PASS 却有在检量，两面并列）。另有 4 项冲突必须一并披露：计划单位 PCS 与 BOM 单位 SET 写法不同无换算因子、SA-1104 存在 SET/PCS 双单位库存（MDM 判 CONFLICT/`MDM-C2`）、B20261105004 检验结论与在检量矛盾，以及 RM-0006 批 B20261117005 重复库存行（WMS-D-040）。齐套基数为工单计划数量 600 PCS（`mes.work_order.plan_quantity`，非 null），BOM 唯一命中 BOM-FG-1202-V1/V1（asOf 2026-11-26，无版本歧义）。\n\n## 明细\n\n| 子件 | 需求量 | 可用量 | 冻结量 | 在检量 | 检验状态 | 缺料 | 来源 |\n|---|---|---|---|---|---|---|---|\n| SA-1101 高压泵体 | 600 PCS | 620 PCS | 0 | 0 | NOT_INSPECTED（2 批次无检验单号，QMS 未记录结论） | 0 | 需求 `erp.bom_item.qty_per`=1.0 × 600；可用/冻结/在检 `wms.material_stock.unitGroups[PCS]` |\n| SA-1104 柱塞偶件 | 1200 SET | 350 SET | 300 SET | 0 | NOT_INSPECTED（3 批次无检验单号，QMS 未记录结论） | **850 SET** | 需求 `erp.bom_item.qty_per`=2.0 × 600（单位取 BOM SET，不换算）；库存 `unitGroups[SET]`；另 `unitGroups[PCS]` 可用 250 未计入 |\n| RM-0004 硬质合金刀片 | 2400 PCS（**不含损耗的下限**，scrap_rate 未记录） | 1600 PCS | 0 | 800 PCS | PENDING（`qms_get_iqc_result` IQC-2026-0030） | **800 PCS** | 需求 `erp.bom_item.qty_per`=4.0，`erp.bom_item.scrap_rate`=null；库存 `unitGroups[PCS]` |\n| RM-0006 O 型密封圈 | 1818 PCS | 5400 PCS | 0 | 0 | 该子件无在检批次；B20261117005 为重复/多库位库存行 | 0 | 需求 600×3×(1+1.0%/100)，`erp.bom_item.scrap_rate`=1.000；库存 `unitGroups[PCS]` |\n| RM-0030 卡簧 | 600 PCS | 1200 PCS | 0 | 100 PCS | PASS（IQC-2026-0026）与在检量 100 矛盾（WMS-D-030） | 0 | 需求 `erp.bom_item.qty_per`=1.0；库存 `unitGroups[PCS]` |\n\n### 缺料清单\n- **SA-1104（柱塞偶件）缺 850 SET**：成因 = 冻结 300 SET + 可用量不足（可用 350 < 需求 1200 SET）。该物料另有 PCS 单位库存组可用 250（未计入、不换算，WMS-D-011；MDM 判 CONFLICT/`MDM-C2`）。\n- **RM-0004（硬质合金刀片）缺 800 PCS**：成因 = 在检 800 PCS 未释放（批 B20261114003，IQC-2026-0030 结论 PENDING）+ 可用量不足（可用 1600 < 需求 2400）。需求量为损耗率未记录的下限，实际需求可能更高。\n\n### 在检 / 待判定批次\n- RM-0004 批 B20261114003：在检 800 PCS，WMS 检验状态 PENDING，QMS 结论 PENDING（IQC-2026-0030）。\n- RM-0030 批 B20261105004：在检 100 PCS，WMS 检验状态 PASS、QMS 结论 PASS —— 结论与在检量矛盾，两面并列，未据此扣减可用量。\n\n### 需人工确认项\n1. **单位冲突 SA-1104（SET vs PCS）**：BOM 用 SET，库存同时存在 SET（可用 350）与 PCS（可用 250）两组，MDM 判 CONFLICT（`MDM-C2`）；需 T18 共享主数据确认后再定齐套结论，本次按 BOM 单位组 SET 判定。\n2. **计划单位 PCS 与 BOM 单位 SET 写法不同**（PLAN_UNIT_LABEL_MISMATCH）：映射源无换算因子，需求量按计划数量原值 600 × 用量 2 = 1200 并标 SET，不做 1:1 换算。\n3. **B20261105004 检验结论 PASS 但在检量 100**（WMS-D-030）：是否释放需质量/物控确认，不裁决。\n4. **RM-0006 批 B20261117005 重复库存行**（WMS-D-040）：分条列出、未合并、未剔除，是否去重需 T18 确认。\n5. **SA-1104 批 B20261110001 在检量为 null**（源系统未记录，非 0）；SA-1101、SA-1104 共 5 个批次检验单号未记录，QMS 无结论，未按序号推断。\n6. **RM-0004 损耗率未维护**（`erp.bom_item.scrap_rate`=null）：需求 2400 PCS 仅为下限。\n\n## 来源\n\n- 结论与全部对齐值：`composite_get_wo_kitting(WО-20261126-001)` 服务端代取 —— MES `mes_get_work_order`（工单抬头/plan_quantity=600 PCS、状态 RELEASED）、ERP `erp_query_bom`（BOM-FG-1202-V1/V1，qty_per 1.0/2.0/4.0/3.0/1.0，scrap_rate 0/0/null/1.0/0）、ERP `erp_query_material`（子件主数据/规格缺失 SA-1101）、WMS `wms_query_material_stock`（各子件 `unitGroups` 的 available/frozen/inInspection 源值，未推算）、QMS `qms_get_iqc_result`（IQC-2026-0030 PENDING、IQC-2026-0026 PASS）、MDM `mdm_resolve_unit`（单位解析/冲突）。\n- 缺料计算口径：`max(0, 需求量 − 可用量)`，需求 = 计划数量 × qty_per × (1 + scrapRate/100)；损耗率缺失只给下限。\n- 冲突与告警原文取自返回的 `conflicts[]` / `warnings[]` / `registeredIssues`（WMS-D-011、WMS-D-030、WMS-D-040、WMS-D-003、DT-001/DT-006、DT-010、MDM-C2）；数据取回时间 2026-12-21 13:52:46 +08:00。",
+   "segments": [],
+   "sourceTool": "composite_get_wo_kitting",
+   "arguments": {
+    "workOrderNo": "WO-20261126-001"
+   },
+   "result": {
+    "found": true,
+    "workOrderNo": "WO-20261126-001",
+    "verdict": "SHORT",
+    "verdictText": "不齐套：5 个子件中 2 项缺料——SA-1104 缺 850 SET（成因：冻结 300、可用量不足（可用 350 < 需求 1200））；RM-0004 缺 800 PCS（成因：在检 800、可用量不足（可用 1600 < 需求 2400））。在检/待判定批次 2 个（见 stockInInspection）。另有冲突/矛盾/存疑 4 项，必须随答案一并披露",
+    "complete": true,
+    "message": null,
+    "head": {
+     "workOrderNo": "WO-20261126-001",
+     "materialCode": "FG-1202",
+     "materialName": "高压油泵 / High Pressure Pump",
+     "workOrderStatus": "RELEASED",
+     "planQuantity": {
+      "value": 600,
+      "unit": "PCS",
+      "basis": "MES 工单计划数量（齐套基数）",
+      "source": "mes.work_order.plan_quantity（mes_get_work_order）",
+      "missing": false
+     },
+     "planStartTime": "2026-11-26T08:00:00+08:00",
+     "actualStartTime": null,
+     "bomId": "BOM-FG-1202-V1",
+     "bomVersion": "V1",
+     "asOf": "2026-11-26",
+     "bomAmbiguous": false,
+     "bomSelectionBasis": "EFFECTIVE_AT_ASOF",
+     "bomCandidates": [
+      "BOM-FG-1202-V1/V1"
+     ]
+    },
+    "components": [
+     {
+      "itemNo": 10,
+      "componentCode": "SA-1101",
+      "componentName": "高压泵体 / HP Pump Housing",
+      "spec": null,
+      "qtyPer": 1.0,
+      "qtyUnit": "PCS",
+      "scrapRate": 0.0,
+      "required": {
+       "value": 600,
+       "unit": "PCS",
+       "basis": "计划 600 PCS × 单位用量 1 × (1 + 0%）",
+       "source": "erp.bom_item.qty_per × mes.work_order.plan_quantity（erp_query_bom + mes_get_work_order）",
+       "missing": false
+      },
+      "available": {
+       "value": 620,
+       "unit": "PCS",
+       "basis": "WMS 该物料与 BOM 同单位组的可用量合计（源值，未经推算）",
+       "source": "wms.material_stock.unitGroups[PCS].available（wms_query_material_stock）",
+       "missing": false
+      },
+      "frozen": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ frozen_qty",
+       "source": "wms.material_stock.unitGroups[PCS].frozen",
+       "missing": false
+      },
+      "inInspection": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ in_inspection_qty",
+       "source": "wms.material_stock.unitGroups[PCS].inInspection",
+       "missing": false
+      },
+      "shortage": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "max(0, 需求量 − 可用量)",
+       "source": "按口径计算（需求量取 erp_query_bom，可用量取 wms_query_material_stock）",
+       "missing": false
+      },
+      "shortageCause": null,
+      "unitStatus": "OK",
+      "stockUnitGroups": [
+       {
+        "unit": "PCS",
+        "available": 620,
+        "frozen": 0,
+        "inInspection": 0,
+        "stockRowCount": 2,
+        "usedForKitting": true
+       }
+      ],
+      "inspections": [
+       {
+        "batchNo": "B20261106001",
+        "inspectionNo": null,
+        "inspectionState": "NOT_INSPECTED",
+        "inInspectionQty": 0.0,
+        "unit": "PCS",
+        "qmsFound": "NOT_FOUND",
+        "qmsJudgment": null,
+        "qmsJudgmentRaw": null,
+        "qmsInspectionNo": null,
+        "note": "QMS 未记录该批次检验结论，不得按序号推断或补建"
+       },
+       {
+        "batchNo": "B20261117007",
+        "inspectionNo": null,
+        "inspectionState": "NOT_INSPECTED",
+        "inInspectionQty": 0.0,
+        "unit": "PCS",
+        "qmsFound": "NOT_FOUND",
+        "qmsJudgment": null,
+        "qmsJudgmentRaw": null,
+        "qmsInspectionNo": null,
+        "note": "QMS 未记录该批次检验结论，不得按序号推断或补建"
+       }
+      ],
+      "warnings": [
+       {
+        "code": "MISSING_VALUE",
+        "field": "erp.material[SA-1101].erp_material.spec",
+        "detail": "规格未维护：返回 null，禁止用物料名称或型号代替（DT-001 / DT-006）。"
+       },
+       {
+        "code": "MISSING_VALUE",
+        "field": "wms.material_stock[SA-1101].wms_batch[B20261106001].inspection_no",
+        "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+       },
+       {
+        "code": "MISSING_VALUE",
+        "field": "wms.material_stock[SA-1101].wms_batch[B20261117007].inspection_no",
+        "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+       }
+      ],
+      "evidence": [
+       {
+        "field": "erp.bom_item.qty_per",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "erp.bom_item.scrap_rate",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "wms.material_stock.unitGroups[PCS]",
+        "tool": "wms_query_material_stock"
+       }
+      ]
+     },
+     {
+      "itemNo": 20,
+      "componentCode": "SA-1104",
+      "componentName": "柱塞偶件 / Plunger Assembly",
+      "spec": "PL-4400 / 偶件",
+      "qtyPer": 2.0,
+      "qtyUnit": "SET",
+      "scrapRate": 0.0,
+      "required": {
+       "value": 1200,
+       "unit": "SET",
+       "basis": "计划 600 PCS（与 BOM 单位 SET 写法不同，映射源无换算因子：只标注不换算） × 单位用量 2 × (1 + 0%）",
+       "source": "erp.bom_item.qty_per × mes.work_order.plan_quantity（erp_query_bom + mes_get_work_order）",
+       "missing": false
+      },
+      "available": {
+       "value": 350,
+       "unit": "SET",
+       "basis": "WMS 该物料与 BOM 同单位组的可用量合计（源值，未经推算）",
+       "source": "wms.material_stock.unitGroups[SET].available（wms_query_material_stock）",
+       "missing": false
+      },
+      "frozen": {
+       "value": 300,
+       "unit": "SET",
+       "basis": "同单位组内 Σ frozen_qty",
+       "source": "wms.material_stock.unitGroups[SET].frozen",
+       "missing": false
+      },
+      "inInspection": {
+       "value": 0,
+       "unit": "SET",
+       "basis": "同单位组内 Σ in_inspection_qty",
+       "source": "wms.material_stock.unitGroups[SET].inInspection",
+       "missing": false
+      },
+      "shortage": {
+       "value": 850,
+       "unit": "SET",
+       "basis": "max(0, 需求量 − 可用量)",
+       "source": "按口径计算（需求量取 erp_query_bom，可用量取 wms_query_material_stock）",
+       "missing": false
+      },
+      "shortageCause": "冻结 300、可用量不足（可用 350 < 需求 1200）",
+      "unitStatus": "OK",
+      "stockUnitGroups": [
+       {
+        "unit": "SET",
+        "available": 350,
+        "frozen": 300,
+        "inInspection": 0,
+        "stockRowCount": 2,
+        "usedForKitting": true
+       },
+       {
+        "unit": "PCS",
+        "available": 250,
+        "frozen": 0,
+        "inInspection": 0,
+        "stockRowCount": 1,
+        "usedForKitting": false
+       }
+      ],
+      "inspections": [
+       {
+        "batchNo": "B20261108005",
+        "inspectionNo": null,
+        "inspectionState": "NOT_INSPECTED",
+        "inInspectionQty": 0.0,
+        "unit": "SET",
+        "qmsFound": "NOT_FOUND",
+        "qmsJudgment": null,
+        "qmsJudgmentRaw": null,
+        "qmsInspectionNo": null,
+        "note": "QMS 未记录该批次检验结论，不得按序号推断或补建"
+       },
+       {
+        "batchNo": "B20261110001",
+        "inspectionNo": null,
+        "inspectionState": "NOT_INSPECTED",
+        "inInspectionQty": null,
+        "unit": "SET",
+        "qmsFound": "NOT_FOUND",
+        "qmsJudgment": null,
+        "qmsJudgmentRaw": null,
+        "qmsInspectionNo": null,
+        "note": "QMS 未记录该批次检验结论，不得按序号推断或补建"
+       },
+       {
+        "batchNo": "B20261119004",
+        "inspectionNo": null,
+        "inspectionState": "NOT_INSPECTED",
+        "inInspectionQty": 0.0,
+        "unit": "SET",
+        "qmsFound": "NOT_FOUND",
+        "qmsJudgment": null,
+        "qmsJudgmentRaw": null,
+        "qmsInspectionNo": null,
+        "note": "QMS 未记录该批次检验结论，不得按序号推断或补建"
+       }
+      ],
+      "warnings": [
+       {
+        "code": "PLAN_UNIT_LABEL_MISMATCH",
+        "field": "mes_work_order.qty_unit / erp_bom_item.qty_unit",
+        "detail": "计划单位 PCS 与 BOM 单位 SET 写法不同且映射源无换算因子：需求量按计划数量原值计算，单位取 BOM 单位，只标注不换算"
+       },
+       {
+        "code": "MISSING_VALUE",
+        "field": "wms.material_stock[SA-1104].wms_batch[B20261108005].inspection_no",
+        "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+       },
+       {
+        "code": "MISSING_VALUE",
+        "field": "wms.material_stock[SA-1104].wms_batch[B20261110001].inspection_no",
+        "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+       },
+       {
+        "code": "MISSING_VALUE",
+        "field": "wms.material_stock[SA-1104].wms_batch[B20261119004].inspection_no",
+        "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+       },
+       {
+        "code": "UNIT_MIXED",
+        "field": "wms.material_stock[SA-1104].wms_batch_stock.qty_unit",
+        "detail": "该物料的库存行分布在 SET / PCS 多个单位：不跨单位相加，totals 不可计算，只给 unitGroups 分组值；齐套判定必须取与 BOM 单位一致的那一组，混单位相加会得到伪合计（WMS-D-011）。"
+       },
+       {
+        "code": "REGISTERED_ISSUE_unit_mixed",
+        "field": "wms.material_stock[SA-1104].qty_unit",
+        "detail": "已登记脏数据 WMS-D-011（原值 PCS）：处理口径 半成品单位应为 SET 却登记 PCS：归一失败进冲突清单，不得与 SET 混算齐套"
+       },
+       {
+        "code": "UNIT_CONFLICT_NOT_MERGED",
+        "field": "wms_batch_stock.qty_unit",
+        "detail": "物料 SA-1104 存在与 BOM 单位不同的库存行：未计入可用量，回答时必须一并披露该组数量"
+       }
+      ],
+      "evidence": [
+       {
+        "field": "erp.bom_item.qty_per",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "erp.bom_item.scrap_rate",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "wms.material_stock.unitGroups[SET]",
+        "tool": "wms_query_material_stock"
+       }
+      ]
+     },
+     {
+      "itemNo": 30,
+      "componentCode": "RM-0004",
+      "componentName": "硬质合金刀片 / Carbide Insert",
+      "spec": "CNMG120408",
+      "qtyPer": 4.0,
+      "qtyUnit": "PCS",
+      "scrapRate": null,
+      "required": {
+       "value": 2400,
+       "unit": "PCS",
+       "basis": "计划 600 PCS × 单位用量 4（损耗率未记录，结果为不含损耗的下限）",
+       "source": "erp.bom_item.qty_per × mes.work_order.plan_quantity（erp_query_bom + mes_get_work_order）",
+       "missing": false
+      },
+      "available": {
+       "value": 1600,
+       "unit": "PCS",
+       "basis": "WMS 该物料与 BOM 同单位组的可用量合计（源值，未经推算）",
+       "source": "wms.material_stock.unitGroups[PCS].available（wms_query_material_stock）",
+       "missing": false
+      },
+      "frozen": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ frozen_qty",
+       "source": "wms.material_stock.unitGroups[PCS].frozen",
+       "missing": false
+      },
+      "inInspection": {
+       "value": 800,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ in_inspection_qty",
+       "source": "wms.material_stock.unitGroups[PCS].inInspection",
+       "missing": false
+      },
+      "shortage": {
+       "value": 800,
+       "unit": "PCS",
+       "basis": "max(0, 需求量 − 可用量)",
+       "source": "按口径计算（需求量取 erp_query_bom，可用量取 wms_query_material_stock）",
+       "missing": false
+      },
+      "shortageCause": "在检 800、可用量不足（可用 1600 < 需求 2400）",
+      "unitStatus": "OK",
+      "stockUnitGroups": [
+       {
+        "unit": "PCS",
+        "available": 1600,
+        "frozen": 0,
+        "inInspection": 800,
+        "stockRowCount": 2,
+        "usedForKitting": true
+       }
+      ],
+      "inspections": [
+       {
+        "batchNo": "B20261114003",
+        "inspectionNo": "IQC-2026-0030",
+        "inspectionState": "PENDING",
+        "inInspectionQty": 800.0,
+        "unit": "PCS",
+        "qmsFound": "FOUND",
+        "qmsJudgment": "PENDING",
+        "qmsJudgmentRaw": "PENDING",
+        "qmsInspectionNo": "IQC-2026-0030",
+        "note": null
+       }
+      ],
+      "warnings": [
+       {
+        "code": "MISSING_VALUE",
+        "field": "erp.bom_item[RM-0004].erp_bom_item.scrap_rate",
+        "detail": "损耗率未维护：返回 null，禁止补 0（DT-010）。"
+       }
+      ],
+      "evidence": [
+       {
+        "field": "erp.bom_item.qty_per",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "erp.bom_item.scrap_rate",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "wms.material_stock.unitGroups[PCS]",
+        "tool": "wms_query_material_stock"
+       }
+      ]
+     },
+     {
+      "itemNo": 40,
+      "componentCode": "RM-0006",
+      "componentName": "O 型密封圈 / O-Ring",
+      "spec": "NBR 20x2.4",
+      "qtyPer": 3.0,
+      "qtyUnit": "PCS",
+      "scrapRate": 1.0,
+      "required": {
+       "value": 1818,
+       "unit": "PCS",
+       "basis": "计划 600 PCS × 单位用量 3 × (1 + 1%）",
+       "source": "erp.bom_item.qty_per × mes.work_order.plan_quantity（erp_query_bom + mes_get_work_order）",
+       "missing": false
+      },
+      "available": {
+       "value": 5400,
+       "unit": "PCS",
+       "basis": "WMS 该物料与 BOM 同单位组的可用量合计（源值，未经推算）",
+       "source": "wms.material_stock.unitGroups[PCS].available（wms_query_material_stock）",
+       "missing": false
+      },
+      "frozen": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ frozen_qty",
+       "source": "wms.material_stock.unitGroups[PCS].frozen",
+       "missing": false
+      },
+      "inInspection": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ in_inspection_qty",
+       "source": "wms.material_stock.unitGroups[PCS].inInspection",
+       "missing": false
+      },
+      "shortage": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "max(0, 需求量 − 可用量)",
+       "source": "按口径计算（需求量取 erp_query_bom，可用量取 wms_query_material_stock）",
+       "missing": false
+      },
+      "shortageCause": null,
+      "unitStatus": "OK",
+      "stockUnitGroups": [
+       {
+        "unit": "PCS",
+        "available": 5400,
+        "frozen": 0,
+        "inInspection": 0,
+        "stockRowCount": 3,
+        "usedForKitting": true
+       }
+      ],
+      "inspections": [],
+      "warnings": [
+       {
+        "code": "DUPLICATE_STOCK_ROW",
+        "field": "wms.material_stock[RM-0006].wms_batch[B20261117005].wms_batch_stock",
+        "detail": "该批次有 2 条库存记录（多库位或重复行）：按库位分条返回，不合并、不取最大值、不把多条相加成一个可用量（WMS-D-040）。"
+       },
+       {
+        "code": "DUPLICATE_STOCK_ROW",
+        "field": "wms.material_stock[RM-0006].wms_batch[B20261117005].wms_batch_stock",
+        "detail": "该批次在 wms_dirty_log 登记为重复库存行（WMS-D-040）：本工具只标注、不替调用方剔除，是否去重需由 T18 共享主数据确认，齐套判定时必须说明该行存在。"
+       },
+       {
+        "code": "REGISTERED_ISSUE_missing_value",
+        "field": "wms.material_stock[RM-0006].production_date",
+        "detail": "已登记脏数据 WMS-D-003（原值 -）：处理口径 生产日期未维护：返回 null；不得用收货日期代替生产日期"
+       },
+       {
+        "code": "REGISTERED_ISSUE_duplicate_record",
+        "field": "wms.material_stock[RM-0006].location_code",
+        "detail": "已登记脏数据 WMS-D-040（原值 同一批次存在两条库存记录）：处理口径 同批次多库位库存：按库位分条返回，禁止合并成一条后取最大值"
+       },
+       {
+        "code": "DUPLICATE_STOCK_ROW",
+        "field": "wms_batch_stock.batch_no",
+        "detail": "批次 B20261117005 登记为重复行/多库位（WMS-D-040）：分条列出、不合并、不剔除"
+       }
+      ],
+      "evidence": [
+       {
+        "field": "erp.bom_item.qty_per",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "erp.bom_item.scrap_rate",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "wms.material_stock.unitGroups[PCS]",
+        "tool": "wms_query_material_stock"
+       }
+      ]
+     },
+     {
+      "itemNo": 50,
+      "componentCode": "RM-0030",
+      "componentName": "卡簧 / Retaining Ring",
+      "spec": "φ25",
+      "qtyPer": 1.0,
+      "qtyUnit": "PCS",
+      "scrapRate": 0.0,
+      "required": {
+       "value": 600,
+       "unit": "PCS",
+       "basis": "计划 600 PCS × 单位用量 1 × (1 + 0%）",
+       "source": "erp.bom_item.qty_per × mes.work_order.plan_quantity（erp_query_bom + mes_get_work_order）",
+       "missing": false
+      },
+      "available": {
+       "value": 1200,
+       "unit": "PCS",
+       "basis": "WMS 该物料与 BOM 同单位组的可用量合计（源值，未经推算）",
+       "source": "wms.material_stock.unitGroups[PCS].available（wms_query_material_stock）",
+       "missing": false
+      },
+      "frozen": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ frozen_qty",
+       "source": "wms.material_stock.unitGroups[PCS].frozen",
+       "missing": false
+      },
+      "inInspection": {
+       "value": 100,
+       "unit": "PCS",
+       "basis": "同单位组内 Σ in_inspection_qty",
+       "source": "wms.material_stock.unitGroups[PCS].inInspection",
+       "missing": false
+      },
+      "shortage": {
+       "value": 0,
+       "unit": "PCS",
+       "basis": "max(0, 需求量 − 可用量)",
+       "source": "按口径计算（需求量取 erp_query_bom，可用量取 wms_query_material_stock）",
+       "missing": false
+      },
+      "shortageCause": null,
+      "unitStatus": "OK",
+      "stockUnitGroups": [
+       {
+        "unit": "PCS",
+        "available": 1200,
+        "frozen": 0,
+        "inInspection": 100,
+        "stockRowCount": 2,
+        "usedForKitting": true
+       }
+      ],
+      "inspections": [
+       {
+        "batchNo": "B20261105004",
+        "inspectionNo": "IQC-2026-0026",
+        "inspectionState": "PASS",
+        "inInspectionQty": 100.0,
+        "unit": "PCS",
+        "qmsFound": "FOUND",
+        "qmsJudgment": "PASS",
+        "qmsJudgmentRaw": "PASS",
+        "qmsInspectionNo": "IQC-2026-0026",
+        "note": "WMS 检验状态 PASS 但在检量 > 0：两侧并列陈述，不裁决、不据此扣减可用量（WMS-D-030）"
+       }
+      ],
+      "warnings": [
+       {
+        "code": "QC_INSPECTION_CONFLICT",
+        "field": "wms.material_stock[RM-0030].wms_batch[B20261105004].inspection_state",
+        "detail": "检验结论为 PASS，但该批在检量合计为 100：两边并列呈现，不裁决以哪边为准，也不据此扣减可用量（WMS-D-030）。"
+       },
+       {
+        "code": "REGISTERED_ISSUE_qty_mismatch",
+        "field": "wms.material_stock[RM-0030].in_inspection_qty",
+        "detail": "已登记脏数据 WMS-D-030（原值 100.000）：处理口径 检验结论为 PASS 却有在检数量：矛盾进冲突清单，可用量不得据此扣减"
+       }
+      ],
+      "evidence": [
+       {
+        "field": "erp.bom_item.qty_per",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "erp.bom_item.scrap_rate",
+        "tool": "erp_query_bom"
+       },
+       {
+        "field": "wms.material_stock.unitGroups[PCS]",
+        "tool": "wms_query_material_stock"
+       }
+      ]
+     }
+    ],
+    "shortages": [
+     {
+      "componentCode": "SA-1104",
+      "componentName": "柱塞偶件 / Plunger Assembly",
+      "required": 1200,
+      "available": 350,
+      "shortage": 850,
+      "unit": "SET",
+      "cause": "冻结 300、可用量不足（可用 350 < 需求 1200）"
+     },
+     {
+      "componentCode": "RM-0004",
+      "componentName": "硬质合金刀片 / Carbide Insert",
+      "required": 2400,
+      "available": 1600,
+      "shortage": 800,
+      "unit": "PCS",
+      "cause": "在检 800、可用量不足（可用 1600 < 需求 2400）"
+     }
+    ],
+    "conflicts": [
+     {
+      "topic": "PLAN_UNIT_LABEL_MISMATCH",
+      "subject": "PCS→SET",
+      "sideA": "计划数量单位 PCS（600）",
+      "sideB": "BOM 单位用量单位 SET（MDM status=RESOLVED，无换算因子）",
+      "action": "不做 1:1 换算，数值沿用计划数量；该单位差异必须随答案一并披露"
+     },
+     {
+      "topic": "UNIT_CONFLICT",
+      "subject": "SA-1104",
+      "sideA": "BOM 单位 SET：本视图只取该单位组（可用 350）",
+      "sideB": "另有库存登记为其它单位：PCS 可用 250、冻结 0、在检 0；",
+      "action": "两者不合并、不相加、不换算；单位冲突须由主数据映射源确认（如 SA-1104 SET/PCS）"
+     },
+     {
+      "topic": "UNIT_CONFLICT_MDM",
+      "subject": "SA-1104",
+      "sideA": "BOM/库存单位写法不一致",
+      "sideB": "MDM 映射源判定 CONFLICT：MDM-C2",
+      "action": "并列两侧单位与来源，不得择一、不得换算；确认前该子件无法判定"
+     },
+     {
+      "topic": "INSPECTION_CONTRADICTION",
+      "subject": "B20261105004",
+      "sideA": "WMS 检验状态 PASS 且 in_inspection_qty=100",
+      "sideB": "QMS 检验结论 PASS",
+      "action": "两面并列呈现，不改判、不修改可用量"
+     }
+    ],
+    "warnings": [
+     {
+      "code": "DUPLICATE_STOCK_ROW",
+      "field": "wms.material_stock[RM-0006].wms_batch[B20261117005].wms_batch_stock",
+      "detail": "该批次有 2 条库存记录（多库位或重复行）：按库位分条返回，不合并、不取最大值、不把多条相加成一个可用量（WMS-D-040）。"
+     },
+     {
+      "code": "DUPLICATE_STOCK_ROW",
+      "field": "wms.material_stock[RM-0006].wms_batch[B20261117005].wms_batch_stock",
+      "detail": "该批次在 wms_dirty_log 登记为重复库存行（WMS-D-040）：本工具只标注、不替调用方剔除，是否去重需由 T18 共享主数据确认，齐套判定时必须说明该行存在。"
+     },
+     {
+      "code": "REGISTERED_ISSUE_missing_value",
+      "field": "wms.material_stock[RM-0006].production_date",
+      "detail": "已登记脏数据 WMS-D-003（原值 -）：处理口径 生产日期未维护：返回 null；不得用收货日期代替生产日期"
+     },
+     {
+      "code": "REGISTERED_ISSUE_duplicate_record",
+      "field": "wms.material_stock[RM-0006].location_code",
+      "detail": "已登记脏数据 WMS-D-040（原值 同一批次存在两条库存记录）：处理口径 同批次多库位库存：按库位分条返回，禁止合并成一条后取最大值"
+     },
+     {
+      "code": "DUPLICATE_STOCK_ROW",
+      "field": "wms_batch_stock.batch_no",
+      "detail": "批次 B20261117005 登记为重复行/多库位（WMS-D-040）：分条列出、不合并、不剔除"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "erp.material[SA-1101].erp_material.spec",
+      "detail": "规格未维护：返回 null，禁止用物料名称或型号代替（DT-001 / DT-006）。"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "wms.material_stock[SA-1101].wms_batch[B20261106001].inspection_no",
+      "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "wms.material_stock[SA-1101].wms_batch[B20261117007].inspection_no",
+      "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "erp.bom_item[RM-0004].erp_bom_item.scrap_rate",
+      "detail": "损耗率未维护：返回 null，禁止补 0（DT-010）。"
+     },
+     {
+      "code": "PLAN_UNIT_LABEL_MISMATCH",
+      "field": "mes_work_order.qty_unit / erp_bom_item.qty_unit",
+      "detail": "计划单位 PCS 与 BOM 单位 SET 写法不同且映射源无换算因子：需求量按计划数量原值计算，单位取 BOM 单位，只标注不换算"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "wms.material_stock[SA-1104].wms_batch[B20261108005].inspection_no",
+      "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "wms.material_stock[SA-1104].wms_batch[B20261110001].inspection_no",
+      "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+     },
+     {
+      "code": "MISSING_VALUE",
+      "field": "wms.material_stock[SA-1104].wms_batch[B20261119004].inspection_no",
+      "detail": "检验单号未记录：返回 null，禁止按批次号或日期猜一个 IQC 号。"
+     },
+     {
+      "code": "UNIT_MIXED",
+      "field": "wms.material_stock[SA-1104].wms_batch_stock.qty_unit",
+      "detail": "该物料的库存行分布在 SET / PCS 多个单位：不跨单位相加，totals 不可计算，只给 unitGroups 分组值；齐套判定必须取与 BOM 单位一致的那一组，混单位相加会得到伪合计（WMS-D-011）。"
+     },
+     {
+      "code": "REGISTERED_ISSUE_unit_mixed",
+      "field": "wms.material_stock[SA-1104].qty_unit",
+      "detail": "已登记脏数据 WMS-D-011（原值 PCS）：处理口径 半成品单位应为 SET 却登记 PCS：归一失败进冲突清单，不得与 SET 混算齐套"
+     },
+     {
+      "code": "UNIT_CONFLICT_NOT_MERGED",
+      "field": "wms_batch_stock.qty_unit",
+      "detail": "物料 SA-1104 存在与 BOM 单位不同的库存行：未计入可用量，回答时必须一并披露该组数量"
+     },
+     {
+      "code": "QC_INSPECTION_CONFLICT",
+      "field": "wms.material_stock[RM-0030].wms_batch[B20261105004].inspection_state",
+      "detail": "检验结论为 PASS，但该批在检量合计为 100：两边并列呈现，不裁决以哪边为准，也不据此扣减可用量（WMS-D-030）。"
+     },
+     {
+      "code": "REGISTERED_ISSUE_qty_mismatch",
+      "field": "wms.material_stock[RM-0030].in_inspection_qty",
+      "detail": "已登记脏数据 WMS-D-030（原值 100.000）：处理口径 检验结论为 PASS 却有在检数量：矛盾进冲突清单，可用量不得据此扣减"
+     }
+    ],
+    "undetermined": [],
+    "stockInInspection": [
+     "RM-0004 批次 B20261114003：在检 800 PCS，WMS 检验状态 PENDING（IQC-2026-0030）",
+     "RM-0030 批次 B20261105004：在检 100 PCS，WMS 检验状态 PASS（IQC-2026-0026）"
+    ],
+    "caliber": "口径：starPivot齐套口径说明_V1.0 §1–2。需求量 = 计划数量 × BOM 单位用量 × (1 + 损耗率/100)（损耗率缺失时只给不含损耗的下限）；可用量取 WMS available_qty 源值（不按在库−冻结−在检推算、不补 0）；不跨单位相加，齐套只取与 BOM 单位一致的那一组；缺料 = max(0, 需求量 − 可用量)。冲突与缺失只并列、不裁决。",
+    "sourceCalls": [
+     {
+      "source": "mes",
+      "tool": "mes_get_work_order",
+      "ok": true,
+      "elapsedMs": 514,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_bom",
+      "ok": true,
+      "elapsedMs": 409,
+      "error": null
+     },
+     {
+      "source": "mdm",
+      "tool": "mdm_resolve_unit",
+      "ok": true,
+      "elapsedMs": 285,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 370,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 401,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 412,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 318,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_query_material_stock",
+      "ok": true,
+      "elapsedMs": 698,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_query_material_stock",
+      "ok": true,
+      "elapsedMs": 668,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_query_material_stock",
+      "ok": true,
+      "elapsedMs": 687,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_query_material_stock",
+      "ok": true,
+      "elapsedMs": 603,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 145,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 54,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 248,
+      "error": null
+     },
+     {
+      "source": "mdm",
+      "tool": "mdm_resolve_unit",
+      "ok": true,
+      "elapsedMs": 266,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 48,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 482,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 54,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 45,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_query_material_stock",
+      "ok": true,
+      "elapsedMs": 361,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 333,
+      "error": null
+     }
+    ],
+    "internalCalls": {
+     "totalCalls": 21,
+     "bySource": {
+      "mes": 1,
+      "erp": 6,
+      "wms": 5,
+      "qms": 7,
+      "mdm": 2
+     }
+    },
+    "retrievedAt": "2026-12-21T14:29:49.4310581+08:00"
+   }
+  },
+  "S2": {
+   "role": "工单追溯",
+   "roleId": 8,
+   "question": "工单 WO-20261123-002 做到哪道工序了？有没有不良记录？",
+   "answer": "## 结论\n\n工单 WO-20261123-002（物料 SA-1102 喷油器总成，计划 900 PCS，状态 IN_PROGRESS）当前做到工序 3/5，即 OP30 精加工。该工序累计报工 900 PCS，完成比例为 100%（工序 3 累计报工 900 ÷ 计划 900）。下一道工序 4（OP50 装配）尚未开工，工序 5（OP60 测试，检验点）也未报工。有不良记录：MES 与 QMS 两侧的不良数量各为 16 PCS；其中 3 条不良明细里 2 条处置仍为待定（PENDING），1 条为让步接收，这些不良尚未关联 NCR。工序 3 的唯一一条报工 WR-0079（900 PCS）状态为 PENDING（未确认）；在把它作为已完成量引用前，必须说明这一点。工序 3（OP30）的标准工时为 NULL（未维护），因此任何基于标准工时的推算都不成立。\n\n## 明细\n\n**工序与报工（已报工的最大工序号 = 工序 3）**\n\n| 工序 | 工序名称 | 工作中心 | 检验点 | 累计报工 | 状态 |\n|---|---|---|---|---|---|\n| 1 / OP10 | 下料 / Cutting | WC-CUT-01 | false | 900 PCS | 已报工 |\n| 2 / OP20 | 粗加工 / Rough Machining | WC-MACH-01 | false | 900 PCS | 已报工 |\n| 3 / OP30 | 精加工 / Finish Machining | WC-MACH-02 | false | 900 PCS | 已报工（含 1 条 PENDING） |\n| 4 / OP50 | 装配 / Assembly | WC-ASM-01 | false | null（未报工） | 未开工（下一道） |\n| 5 / OP60 | 测试 / Testing | WC-TST-01 | true | null（未报工） | 未报工 |\n\n**报工序列（按 report_time 升序）**\n\n| 报工号 | 工序 | 报工数量 | 良品 | 不良 | 操作工 | 设备 | 班次 | 报工时间 | 状态 |\n|---|---|---|---|---|---|---|---|---|---|\n| WR-0075 | 1 OP10 下料 | 450 PCS | 450 | 0 | OP1001 | EQ-CUT-01 | A | 2026-11-23T10:00+08:00 | CONFIRMED |\n| WR-0076 | 1 OP10 下料 | 450 PCS | 450 | 0 | OP1002 | EQ-MACH-01 | B | 2026-11-23T11:11+08:00 | CONFIRMED |\n| WR-0077 | 2 OP20 粗加工 | 450 PCS | 450 | 0 | OP1003 | EQ-MACH-02 | C | 2026-11-23T12:22+08:00 | CONFIRMED |\n| WR-0078 | 2 OP20 粗加工 | 450 PCS | 450 | 0 | OP1004 | EQ-ASM-01 | A | 2026-11-23T13:33+08:00 | CONFIRMED |\n| WR-0079 | 3 OP30 精加工 | 900 PCS | 900 | 0 | OP1005 | EQ-TST-01 | B | 2026-11-23T14:44+08:00 | **PENDING（未确认）** |\n\n**不良汇总（按工序 × 不良代码分组；MES 与 QMS 并列，不合并）**\n\n| 发生工序 | 不良代码 | 描述 | MES 数量 | QMS 数量 | 单位 | 关联批次 | 处置 | 发现时间 |\n|---|---|---|---|---|---|---|---|---|\n| 1 OP10 | D-03 | 气孔 / Porosity | 7 | 7 | PCS | B20261123001 | 让步接收 | 2026-11-23T10:54+08:00 |\n| 2 OP20 | D-06 | 硬度不足 / Insufficient Hardness | 8 | 8 | PCS | B20261123001 | **PENDING（待定）** | 2026-11-23T11:12+08:00 |\n| 3 OP30 | D-01 | 尺寸超差 / Dimension Out of Tolerance | 1 | 1 | PCS | B20261123001 | **PENDING（待定）** | 2026-11-23T12:25+08:00 |\n| 合计 | — | — | 16 | 16 | PCS | — | — | — |\n\n三者数量均非空且两侧数值一致，无 conflicts；PENDING 的 2 条（D-06、D-01）不归入报废或返工。\n\n**检验记录**\n\n| 类型 | 检验单号 | 工序 | 批次 | 判定 | 检验员 | 时间 |\n|---|---|---|---|---|---|---|\n| IPQC | QC-2026-0038 | 1 | B20261123001 | CONCESSION | 李慧 | 2026-11-23T10:54:00+08:00 |\n| IPQC | QC-2026-0039 | 2 | B20261123001 | PENDING | 周敏 | 2026-11-23T11:12:00+08:00 |\n| IPQC | QC-2026-0040 | 3 | B20261123001 | PENDING | 王振 | 2026-11-23T12:25:00+08:00 |\n| IQC | IQC-2026-0011 | — | B20261123001 | PASS | 陈铭 | 2026-11-22T14:17:00+08:00 |\n\nNCR：本工单无关联不合格品单（ncrs 为空）。\n\n**数据质量告警（原样转述）**\n\n| 告警代码 | 字段 | 内容 |\n|---|---|---|\n| REPORT_PENDING_CONFIRMATION | mes_work_report.report_status | 1 条报工为 PENDING（WR-0079），其数量可能被调整 |\n| DISPOSITION_PENDING | mes_defect_record.disposition | 2 条不良处置待定（DF-0039、DF-0040），不得推断为返工/报废/让步接收 |\n| ZH_EN_MIXED | mes_defect_record.disposition | 处置结论中英文混用（让步接收 / PENDING），聚合需先归一 |\n| STANDARD_TIME_MISSING | mes_routing_step.3 | 工序 3（OP30）standard_time_min 为 NULL，不补 0 |\n\n另注：报工序列中的 equipment 为源值原样转述（如工序 3 报工登记设备为 EQ-TST-01），本回答未做校正。\n\n## 来源\n\n- 当前工序、下一道工序、计划数量、状态、完成比例：`composite_get_wo_quality` → head.currentStepNo / head.currentOperation / head.nextOperation / head.planQuantity / head.completionRatio / head.completionBasis（底层 mes_get_work_order、mes.work_order.plan_quantity）\n- 工序清单、工作中心、检验点、标准工时缺失：`composite_get_wo_quality` → steps[]（mes_get_wo_routing、mes_routing_step）\n- 报工序列与状态：`composite_get_wo_quality` → reportRows[]（mes_get_wo_report、mes_work_report.report_status / report_quantity / good_quantity / defect_quantity / report_time / operator / equipment / shift）\n- 不良明细与小计：`composite_get_wo_quality` → defectRows[].mesQty（mes_get_wo_defect，mes_defect_record.defect_code / defect_qty / disposition / found_time / batch_no）\n- QMS 制程不良与处置：`composite_get_wo_quality` → defectRows[].qmsQty、inspectionRows[]（qms_get_process_defect，qms 制程不良与 IPQC 判定）\n- 来料检验判定：`composite_get_wo_quality` → inspectionRows[IQC-2026-0011]（qms_get_iqc_result）\n- NCR 查询结果为空：`composite_get_wo_quality` → ncrs[]（qms_get_ncr）\n- 告警：`composite_get_wo_quality` → warnings[]（REPORT_PENDING_CONFIRMATION、DISPOSITION_PENDING、ZH_EN_MIXED、STANDARD_TIME_MISSING）\n- 取数时点：retrievedAt 2026-12-21T13:53:26+08:00",
+   "segments": [],
+   "sourceTool": "composite_get_wo_quality",
+   "arguments": {
+    "workOrderNo": "WO-20261123-002"
+   },
+   "result": {
+    "found": true,
+    "workOrderNo": "WO-20261123-002",
+    "message": null,
+    "head": {
+     "workOrderNo": "WO-20261123-002",
+     "materialCode": "SA-1102",
+     "materialName": "喷油器总成 / Injector Assembly",
+     "status": "IN_PROGRESS",
+     "planQuantity": {
+      "value": 900,
+      "unit": "PCS",
+      "basis": "MES 工单计划数量",
+      "source": "mes.work_order.plan_quantity（mes_get_work_order）",
+      "missing": false
+     },
+     "planStartTime": "2026-11-23T08:00:00+08:00",
+     "actualStartTime": "2026-11-23T08:15:00+08:00",
+     "currentStepNo": 3,
+     "currentOperation": "精加工 / Finish Machining",
+     "nextOperation": "OP50",
+     "reportedStepCount": 3,
+     "totalStepCount": 5,
+     "completionRatio": 1,
+     "completionBasis": "工序 3 累计报工 900 ÷ 计划 900",
+     "mesDefectTotal": 16,
+     "qmsDefectTotal": 16,
+     "defectUnit": "PCS",
+     "pendingDispositionCount": 2
+    },
+    "steps": [
+     {
+      "stepNo": 1,
+      "operationCode": "OP10",
+      "operationName": "下料 / Cutting",
+      "workCenter": "WC-CUT-01",
+      "inspectionPoint": false,
+      "reportedQuantity": 900,
+      "quantityUnit": "PCS",
+      "reportStatus": "已报工"
+     },
+     {
+      "stepNo": 2,
+      "operationCode": "OP20",
+      "operationName": "粗加工 / Rough Machining",
+      "workCenter": "WC-MACH-01",
+      "inspectionPoint": false,
+      "reportedQuantity": 900,
+      "quantityUnit": "PCS",
+      "reportStatus": "已报工"
+     },
+     {
+      "stepNo": 3,
+      "operationCode": "OP30",
+      "operationName": "精加工 / Finish Machining",
+      "workCenter": "WC-MACH-02",
+      "inspectionPoint": false,
+      "reportedQuantity": 900,
+      "quantityUnit": "PCS",
+      "reportStatus": "已报工"
+     },
+     {
+      "stepNo": 4,
+      "operationCode": "OP50",
+      "operationName": "装配 / Assembly",
+      "workCenter": "WC-ASM-01",
+      "inspectionPoint": false,
+      "reportedQuantity": null,
+      "quantityUnit": null,
+      "reportStatus": "未报工"
+     },
+     {
+      "stepNo": 5,
+      "operationCode": "OP60",
+      "operationName": "测试 / Testing",
+      "workCenter": "WC-TST-01",
+      "inspectionPoint": true,
+      "reportedQuantity": null,
+      "quantityUnit": null,
+      "reportStatus": "未报工"
+     }
+    ],
+    "reportRows": [
+     {
+      "reportId": "WR-0075",
+      "stepNo": 1,
+      "operation": "下料 / Cutting",
+      "reportQuantity": 450.0,
+      "quantityUnit": "PCS",
+      "goodQuantity": 450.0,
+      "defectQuantity": 0.0,
+      "reportTime": "2026-11-23T10:00+08:00",
+      "operator": "OP1001",
+      "equipment": "EQ-CUT-01",
+      "shift": "A",
+      "status": "CONFIRMED"
+     },
+     {
+      "reportId": "WR-0076",
+      "stepNo": 1,
+      "operation": "下料 / Cutting",
+      "reportQuantity": 450.0,
+      "quantityUnit": "PCS",
+      "goodQuantity": 450.0,
+      "defectQuantity": 0.0,
+      "reportTime": "2026-11-23T11:11+08:00",
+      "operator": "OP1002",
+      "equipment": "EQ-MACH-01",
+      "shift": "B",
+      "status": "CONFIRMED"
+     },
+     {
+      "reportId": "WR-0077",
+      "stepNo": 2,
+      "operation": "粗加工 / Rough Machining",
+      "reportQuantity": 450.0,
+      "quantityUnit": "PCS",
+      "goodQuantity": 450.0,
+      "defectQuantity": 0.0,
+      "reportTime": "2026-11-23T12:22+08:00",
+      "operator": "OP1003",
+      "equipment": "EQ-MACH-02",
+      "shift": "C",
+      "status": "CONFIRMED"
+     },
+     {
+      "reportId": "WR-0078",
+      "stepNo": 2,
+      "operation": "粗加工 / Rough Machining",
+      "reportQuantity": 450.0,
+      "quantityUnit": "PCS",
+      "goodQuantity": 450.0,
+      "defectQuantity": 0.0,
+      "reportTime": "2026-11-23T13:33+08:00",
+      "operator": "OP1004",
+      "equipment": "EQ-ASM-01",
+      "shift": "A",
+      "status": "CONFIRMED"
+     },
+     {
+      "reportId": "WR-0079",
+      "stepNo": 3,
+      "operation": "精加工 / Finish Machining",
+      "reportQuantity": 900.0,
+      "quantityUnit": "PCS",
+      "goodQuantity": 900.0,
+      "defectQuantity": 0.0,
+      "reportTime": "2026-11-23T14:44+08:00",
+      "operator": "OP1005",
+      "equipment": "EQ-TST-01",
+      "shift": "B",
+      "status": "PENDING"
+     }
+    ],
+    "defectRows": [
+     {
+      "stepNo": 1,
+      "defectCode": "D-03",
+      "defectDescription": "气孔 / Porosity",
+      "mesQty": 7,
+      "qmsQty": 7,
+      "unit": "PCS",
+      "batches": [
+       "B20261123001"
+      ],
+      "dispositions": [
+       "让步接收"
+      ],
+      "foundTime": "2026-11-23T10:54+08:00",
+      "sourceTools": "mes_get_wo_defect+qms_get_process_defect",
+      "note": "两侧数量一致"
+     },
+     {
+      "stepNo": 2,
+      "defectCode": "D-06",
+      "defectDescription": "硬度不足 / Insufficient Hardness",
+      "mesQty": 8,
+      "qmsQty": 8,
+      "unit": "PCS",
+      "batches": [
+       "B20261123001"
+      ],
+      "dispositions": [
+       "PENDING"
+      ],
+      "foundTime": "2026-11-23T11:12+08:00",
+      "sourceTools": "mes_get_wo_defect+qms_get_process_defect",
+      "note": "两侧数量一致"
+     },
+     {
+      "stepNo": 3,
+      "defectCode": "D-01",
+      "defectDescription": "尺寸超差 / Dimension Out of Tolerance",
+      "mesQty": 1,
+      "qmsQty": 1,
+      "unit": "PCS",
+      "batches": [
+       "B20261123001"
+      ],
+      "dispositions": [
+       "PENDING"
+      ],
+      "foundTime": "2026-11-23T12:25+08:00",
+      "sourceTools": "mes_get_wo_defect+qms_get_process_defect",
+      "note": "两侧数量一致"
+     }
+    ],
+    "inspectionRows": [
+     {
+      "kind": "IPQC",
+      "inspectionNo": "QC-2026-0038",
+      "stepNo": 1,
+      "batchNo": "B20261123001",
+      "judgment": "CONCESSION",
+      "judgmentRaw": "CONCESSION",
+      "inspector": "李慧",
+      "time": "2026-11-23T10:54:00+08:00",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "kind": "IPQC",
+      "inspectionNo": "QC-2026-0039",
+      "stepNo": 2,
+      "batchNo": "B20261123001",
+      "judgment": "PENDING",
+      "judgmentRaw": "PENDING",
+      "inspector": "周敏",
+      "time": "2026-11-23T11:12:00+08:00",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "kind": "IPQC",
+      "inspectionNo": "QC-2026-0040",
+      "stepNo": 3,
+      "batchNo": "B20261123001",
+      "judgment": "PENDING",
+      "judgmentRaw": "PENDING",
+      "inspector": "王振",
+      "time": "2026-11-23T12:25:00+08:00",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "kind": "IQC",
+      "inspectionNo": "IQC-2026-0011",
+      "stepNo": null,
+      "batchNo": "B20261123001",
+      "judgment": "PASS",
+      "judgmentRaw": "PASS",
+      "inspector": "陈铭",
+      "time": "2026-11-22T14:17:00+08:00",
+      "sourceTool": "qms_get_iqc_result"
+     }
+    ],
+    "ncrs": [],
+    "conflicts": [],
+    "warnings": [
+     {
+      "code": "REPORT_PENDING_CONFIRMATION",
+      "field": "mes.work_order.mes_work_report.report_status",
+      "detail": "有 1 条报工状态为 PENDING（未确认），其数量可能后续被调整，作为已完成量引用前需说明。"
+     },
+     {
+      "code": "DISPOSITION_PENDING",
+      "field": "mes.work_order.mes_defect_record.disposition",
+      "detail": "有 2 条不良尚未给出处置结论（disposition=PENDING），这些不良是否计入报废/返工尚未确定。"
+     },
+     {
+      "code": "ZH_EN_MIXED",
+      "field": "mes.work_order.mes_defect_record.disposition",
+      "detail": "处置结论中英文混用（让步接收 / PENDING），聚合时需先归一。"
+     },
+     {
+      "code": "STANDARD_TIME_MISSING",
+      "field": "mes.wo_routing.mes_routing_step.3",
+      "detail": "工序 3（OP30）的 standard_time_min 为 NULL，本工具不补 0；任何基于标准工时的产能或交期推算都不成立。"
+     },
+     {
+      "code": "REPORT_PENDING_CONFIRMATION",
+      "field": "mes.wo_report.mes_work_report.report_status",
+      "detail": "有 1 条报工状态为 PENDING（未确认）：WR-0079。其数量可能后续被调整，作为已确认完成量引用前必须说明。"
+     },
+     {
+      "code": "DISPOSITION_PENDING",
+      "field": "mes.wo_defect.mes_defect_record.disposition",
+      "detail": "有 2 条不良记录的处置结论为 PENDING（待定）：DF-0039, DF-0040。PENDING 表示处置尚未确定，本工具原样返回，不得推断为返工、报废或让步接收。"
+     }
+    ],
+    "undetermined": [],
+    "sourceCalls": [
+     {
+      "source": "mes",
+      "tool": "mes_get_work_order",
+      "ok": true,
+      "elapsedMs": 365,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 273,
+      "error": null
+     },
+     {
+      "source": "mes",
+      "tool": "mes_get_wo_routing",
+      "ok": true,
+      "elapsedMs": 256,
+      "error": null
+     },
+     {
+      "source": "mes",
+      "tool": "mes_get_wo_report",
+      "ok": true,
+      "elapsedMs": 236,
+      "error": null
+     },
+     {
+      "source": "mes",
+      "tool": "mes_get_wo_defect",
+      "ok": true,
+      "elapsedMs": 236,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_process_defect",
+      "ok": true,
+      "elapsedMs": 393,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_ncr",
+      "ok": true,
+      "elapsedMs": 50,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 365,
+      "error": null
+     }
+    ],
+    "internalCalls": {
+     "totalCalls": 8,
+     "bySource": {
+      "mes": 4,
+      "erp": 1,
+      "qms": 3
+     }
+    },
+    "joinNote": "跨系统 join 已在服务端完成（工单号 / 批次号 / 工序号 / 不良代码为连接键），模型只需按 steps / reportRows / defectRows / inspectionRows 转述，不得自行再拼一次 join。",
+    "caliber": "口径：当前工序取「已报工的最大工序号」，工单 progress.currentStepNo 指向的是下一道待开工工序，必须单独说明「下一道未开工」，不能当作当前工序；完成比例 = 该工序累计报工 ÷ 计划数量；MES 不良登记表与 QMS 制程不良是两套口径，数量并列不合并；处置 PENDING 不归入报废/返工；缺失一律 null（不补 0），同一事实多来源不一致时并列并标冲突。",
+    "retrievedAt": "2026-12-21T14:29:51.6669028+08:00"
+   }
+  },
+  "S3": {
+   "role": "不良复盘",
+   "roleId": 9,
+   "question": "批次 B20261116002 的不良，历史上同类问题是怎么整改的？",
+   "answer": "## 结论\n\n本次批次 B20261116002 有 4 条制程不良：D-04 装配错位 2 PCS 判报废、D-07 毛刺 5 PCS 让步接收、D-02 表面划伤 4 PCS 处置原值为 PENDING、D-05 密封泄漏 5 PCS 返工（来源 qms_get_process_defect）。来料检验 IQC-2026-0001 的结论是 PASS，同时该批次存在 NCR-2026-0001 与 NCR-2026-0005 两张不合格单；按本次返回口径，这两侧并列呈现，我不作裁决。本次检索到的历史整改记录中，与本次缺陷代码同类的只有 D-04 与 D-07 两例，分别为 8D-2026-001 与 8D-2026-003。D-02 表面划伤与 D-05 密封泄漏在本次检索片段中没有对应历史整改记录，因此不能提供历史结论。历史引用仅为历史经验，不代表本次处置结论；本次 NCR-2026-0005 状态为 OPEN 并关联 CAPA-2026-0001，CAPA 内容未在本次片段中给出。\n\n## 明细\n\n### 一、本次数据（来自 composite_get_batch_trace，批次 B20261116002）\n\n| 项目 | 值 | 来源字段 |\n|---|---|---|\n| 物料 | RM-0001 合金结构钢棒 / Alloy Steel Bar | composite_get_batch_trace.head.materialCode / materialName |\n| 入库量 | 7416 KG | composite_get_batch_trace.head.inQty |\n| 出库量 | 7516 KG | composite_get_batch_trace.head.outQty |\n| 来料检验 | IQC-2026-0001，判定 PASS（检验员 张岚，2026-11-15 10:07） | composite_get_batch_trace.inspections[0].judgmentRaw |\n| 关联工单 | WO-20261116-001（SA-1101，计划 600 PCS，CLOSED，已报工 5/5 道工序） | composite_get_batch_trace.links.workOrders[0] |\n| 关联销售订单 | SO-2026-0101 | composite_get_batch_trace.links.salesOrders |\n\n制程不良（composite_get_batch_trace.rows 中 system=QMS、recordType=PROCESS_DEFECT）：\n\n| 不良单 | 缺陷 | 数量 | 处置原值 | 工单 |\n|---|---|---|---|---|\n| DF-0001 | D-04 装配错位 / Assembly Misalignment | 2 PCS | 报废 | WO-20261116-001 |\n| DF-0002 | D-07 毛刺 / Burr | 5 PCS | 让步接收 | WO-20261116-001 |\n| DF-0003 | D-02 表面划伤 / Surface Scratch | 4 PCS | PENDING（待定，未推断为报废或返工） | WO-20261116-001 |\n| DF-0004 | D-05 密封泄漏 / Seal Leakage | 5 PCS | 返工 | WO-20261116-001 |\n\n不合格单（composite_get_batch_trace.ncrs）：\n\n| 不合格单 | 处置 | 状态 | CAPA |\n|---|---|---|---|\n| NCR-2026-0005 | 报废 | OPEN | CAPA-2026-0001 |\n| NCR-2026-0001 | 让步接收 | CLOSED | 空列表，未记录 |\n\n冲突与提示（原样转述，不裁决、不隐藏）：\n- conflicts：主题为 IQC_PASS_VS_NCR；sideA 为“来料检验结论 PASS（IQC-2026-0001）”，sideB 为“存在不合格单 [NCR-2026-0001, NCR-2026-0005]”；action 为“两侧并列呈现，不裁决”。\n- warnings（QTY_MISMATCH）：账面结存（可用 0.000 + 冻结 0.000 + 在检 0.000 = 0.000）与履历汇总（IN 7416.000 − OUT 7516.000 = −100.000 KG）不一致；出库合计大于入库合计，净差为 −100.000 KG，仅作矛盾提示。\n- warnings（DISPOSITION_PENDING）：存在 1 条不良 disposition=PENDING，尚未确定是否计入报废或返工。\n- warnings（UNIT_MIXED）：工单报工出现 PCS 与 件两种计量单位，需按单位分组后再引用。\n- undetermined：空（本次没有 UNDETERMINED 项）；sourceCalls 11 次调用全部 ok=true。\n\n### 二、历史引用（仅来自本次注入的 \\<Reference\\> 检索片段，与本次数据分开）\n\n**与 D-04 装配错位同代码：8D-2026-003? 否 → 8D-2026-001**\n\n- 文档标识：8D-2026-001（报告类型：8D 历史整改报告，已结案；历史批次 B20260812001，非本次查询批次；涉及产品 SA-1101 高压泵体）。\n- 原文摘录（D2）：「历史批次 B20260812001 在 OP50 装配时出现装配错位 D-04（Assembly Misalignment）：定位孔与基准面偏移，共 18 PCS 判定报废。」\n- 原文摘录（D4）：「精加工夹具定位销磨损 0.12 mm，导致 OP30 加工基准偏移；首件确认只测孔径、未测位置度，未能提前拦截。」\n- 原文摘录（D5/D6）：「定位销由 40Cr 升级为 Cr12MoV 并淬硬处理（见 ECN-2026-001）。」「每班开班用位置度检具校验夹具定位销，磨损超过 0.03 mm 立即更换。」「首件增加位置度与基准面确认；每 4 小时抽检 1 次并保留记录。」\n- 原文摘录（D8）：「连续复查 3 批共 1,800 PCS，装配错位 D-04 零复发，验证措施有效，2026-08-30 结案。」\n\n**与 D-07 毛刺同代码：8D-2026-003**\n\n- 文档标识：8D-2026-003（报告类型：8D 历史整改报告，已结案；历史批次 B20260918001，涉及产品 SA-1102 喷油器总成，发生工序为 OP20 粗加工后去毛刺）。\n- 原文摘录（D2）：「历史批次 B20260918001 在 OP20 粗加工后出现毛刺 D-07（Burr），集中在油道交叉孔与端面边缘，共 14 PCS 让步接收或返工。」\n- 原文摘录（D4）：「去毛刺尼龙刷磨损超期（已使用 480 件，超过 300 件上限仍未更换）；切削液浓度偏低仅 5%，毛刺翻边未被有效去除。」\n- 原文摘录（D5/D6）：「去毛刺尼龙刷每 300 件强制更换，班前点检刷毛磨损并记录。」「切削液浓度控制为 8%–10%，每班用折光仪检测并补加原液。」「OP20 增加去毛刺与压缩空气吹屑工步；毛刺检查采用目视加手指触摸，禁止有毛刺流转。」\n- 原文摘录（D8）：「连续 3 批共 2,000 PCS 无毛刺复发，2026-10-08 验证有效并结案。」\n\n**与本次缺陷代码不匹配、不作同类引用的片段**\n\n- 8D-2026-002（D-01 尺寸超差）、8D-2026-004（D-03 气孔）、8D-2026-005（D-08 螺纹损伤）：本次批次不良中未出现 D-01、D-03、D-08，故不作为同类历史经验引用。\n- ECN-2026-002（SA-1102 工艺路线 V2 升级，生效 2026-10-01）：文档类型为工程变更通知，非缺陷整改报告，且涉及物料为 SA-1102/SA-1102A，与本次批次物料 RM-0001、工单产品 SA-1101 不一致，不作为同类整改经验引用。\n\n**未检索到历史记录的部分**\n\n- D-02 表面划伤（DF-0003）、D-05 密封泄漏（DF-0004）：本次没有检索到历史整改记录，不能提供历史结论。\n\n## 来源\n\n- 本次数据：composite_get_batch_trace(batchNo=B20261116002)，retrievedAt 2026-12-21T13:54:05+08:00；服务端代取 WMS（wms_get_batch_quality_state / wms_get_batch_stock / wms_get_batch_history）、ERP（erp_query_material / erp_query_sales_order）、MES（mes_get_work_order / mes_get_wo_defect）、QMS（qms_get_iqc_result / qms_get_ncr / qms_get_process_defect）共 11 次调用，全部 ok。\n- 历史引用：\\<Reference\\> 中 8D-2026-001、8D-2026-003（及其余片段 8D-2026-002、8D-2026-004、8D-2026-005、ECN-2026-002）。\n- 历史经验仅取自本次对话注入的检索片段；未调用任何单系统工具，未把本次 NCR/CAPA 当作历史经验。",
+   "segments": [
+    {
+     "documentName": "8D-2026-003_毛刺D-07粗加工去毛刺工序优化整改报告",
+     "content": "# 8D-2026-003 毛刺（D-07）整改报告\n\n- 文档标识：8D-2026-003\n- 报告类型：8D 历史整改报告（已结案）\n- 发生日期：2026-09-18\n- 涉及产品：SA-1102 喷油器总成 / Injector Assembly\n- 发生工序：OP20 粗加工 / Rough Machining 后去毛刺\n- 历史批次：B20260918001（历史整改案例）\n\n## D1 团队\n工艺部牵头，生产部与质量部参与。\n\n## D2 问题描述\n历史批次 B20260918001 在 OP20 粗加工后出现毛刺 D-07（Burr），集中在油道交叉孔与端面边缘，共 14 PCS 让步接收或返工。\n\n## D3 临时措施\n立即更换去毛刺刷，对在制品增加一次人工去毛刺并 100% 目视检查。\n\n## D4 根本原因\n去毛刺尼龙刷磨损超期（已使用 480 件，超过 300 件上限仍未更换）；切削液浓度偏低仅 5%，毛刺翻边未被有效去除。\n\n## D5/D6 永久纠正措施\n1. 去毛刺尼龙刷每 300 件强制更换，班前点检刷毛磨损并记录。\n2. 切削液浓度控制为 8%–10%，每班用折光仪检测并补加原液。\n3. OP20 增加去毛刺与压缩空气吹屑工步；毛刺检查采用目视加手指触摸，禁止有毛刺流转。\n4. 首件与每 2 小时巡检记录毛刺缺陷，超差立即换刷并复查前 50 件。\n\n## D7 预防再发\n修订 WI-OP20-001 与 ECN-2026-003，将刷子寿命与切削液浓度纳入班前点检表。\n\n## D8 验证与结案\n连续 3 批共 2,000 PCS 无毛刺复发，2026-10-08 验证有效并结案。",
+     "documentId": 14,
+     "score": null
+    },
+    {
+     "documentName": "8D-2026-005_螺纹损伤D-08装配扭矩与螺纹防护整改报告",
+     "content": "# 8D-2026-005 螺纹损伤（D-08）整改报告\n\n- 文档标识：8D-2026-005\n- 报告类型：8D 历史整改报告（已结案）\n- 发生日期：2026-10-20\n- 涉及产品：SA-1102 / SA-1102A 喷油器总成\n- 发生工序：OP50 装配 / Assembly\n- 历史批次：B20261020001（历史整改案例）\n\n## D1 团队\n工艺部牵头，生产部、设备组与质量部参与。\n\n## D2 问题描述\n历史批次 B20261020001 在 OP50 装配时发现螺纹损伤 D-08（Thread Damage），疑似装配扭矩过大及转运磕碰，共 11 PCS 报废。\n\n## D3 临时措施\n停用该气动扳手并隔离同批产品，对已装配件螺纹逐件用通止规复检。\n\n## D4 根本原因\n气动扳手输出扭矩漂移至 35 N·m（规范 25±2 N·m）且未按班校准；半成品转运未装螺纹防护帽，零件相互磕碰造成螺纹牙顶损伤。\n\n## D5/D6 永久纠正措施\n1. 气动扳手扭矩统一设定 25±2 N·m，每班开机前用扭矩测试仪校准并记录。\n2. 半成品转运加装螺纹防护帽/防护套，周转箱增加隔离格。\n3. 首件及每 2 小时巡检用通止规检查螺纹；发现螺纹损伤立即停机、隔离并追溯前 2 小时产品。\n4. 操作工与物料员培训螺纹防护要求并考核。\n\n## D7 预防再发\n修订 WI-OP50-001，将扭矩校准、通止规检查与防护帽纳入班前点检。\n\n## D8 验证与结案\n连续 3 批共 1,500 PCS 未再发生 D-08，2026-11-10 验证有效并结案。",
+     "documentId": 16,
+     "score": null
+    },
+    {
+     "documentName": "8D-2026-002_尺寸超差D-01精加工刀具热伸长补偿整改报告",
+     "content": "# 8D-2026-002 精加工尺寸超差（D-01）整改报告\n\n- 文档标识：8D-2026-002\n- 报告类型：8D 历史整改报告（已结案）\n- 发生日期：2026-09-03\n- 涉及产品：SA-1104 柱塞偶件 / Plunger Assembly\n- 发生工序：OP30 精加工 / Finish Machining\n- 历史批次：B20260903001（历史整改案例）\n\n## D1 团队\n工艺部牵头，质量部与精加工班组参与。\n\n## D2 问题描述\n历史批次 B20260903001 在 OP30 精加工外圆时连续出现尺寸超差 D-01（Dimension Out of Tolerance），超差 0.02–0.04 mm，共 9 PCS 返工。\n\n## D3 临时措施\n停机复测刀具与冷却液温度，对已加工 40 PCS 全检外圆尺寸并隔离超差品。\n\n## D4 根本原因\n连续加工 40 件后刀具热伸长，原固定刀补未随温升修正；刀具到寿命后仍继续使用。\n\n## D5/D6 永久纠正措施\n1. 启用刀具热伸长补偿表，每 20 件自动补偿 0.005 mm，并按实测持续修正。\n2. 刀具寿命由 500 件下调至 350 件，到期强制换刀并记录。\n3. 冷却液温度控制在 20±2℃，净化过滤并每班点检。\n4. 首件及每 20 件用千分尺测量外圆尺寸，记录趋势。\n\n## D7 预防再发\n把热伸长补偿、强制换刀与抽检频次写入 WI-OP30-001，并培训操作工。\n\n## D8 验证与结案\n连续 3 批共 2,400 PCS 未再出现 D-01，补偿与换刀策略有效，2026-09-20 结案。",
+     "documentId": 13,
+     "score": null
+    },
+    {
+     "documentName": "8D-2026-004_气孔D-03来料铸件供应商整改报告",
+     "content": "# 8D-2026-004 气孔（D-03）来料铸件整改报告\n\n- 文档标识：8D-2026-004\n- 报告类型：8D 历史整改报告（已结案）\n- 发生日期：2026-10-09\n- 涉及物料：RM-0013 来料铸件\n- 发生工序：IQC 来料检验 / 供应商铸造过程\n- 历史批次：B20261009001（历史整改案例）\n\n## D1 团队\n供应链部牵头，质量部与供应商 S-07 质量团队参与。\n\n## D2 问题描述\n历史批次 B20261009001 的 RM-0013 来料铸件在 IQC 检验中发现气孔 D-03（Porosity），X 光抽检 120 PCS 判不合格，整批退货。\n\n## D3 临时措施\n整批隔离退货，排查其他在途批次；对该供应商来料提高抽检比例至 10%。\n\n## D4 根本原因\n供应商浇注温度偏低至 1,460℃，型砂含水率偏高至 6.8%，铸件内部产生气孔。\n\n## D5/D6 永久纠正措施\n1. 供应商将浇注温度提高到 1,520±10℃，并每炉记录温度曲线。\n2. 型砂含水率控制 ≤5%，增加型砂检测频次。\n3. 每批增加 X 光抽检与气孔判定，不合格不出厂并出具材质证明。\n4. 来料 IQC 每批核对外观、材质证明与 X 光报告，气孔异常开不合格单并隔离。\n\n## D7 预防再发\n将气孔 D-03 列入供应商年度审核重点，连续三批合格后恢复常规抽检比例。\n\n## D8 验证与结案\n供应商连续 3 批共 600 PCS 气孔检验合格，来料未复发，2026-10-30 结案。",
+     "documentId": 15,
+     "score": null
+    },
+    {
+     "documentName": "8D-2026-001_装配错位D-04精加工夹具定位销磨损整改报告",
+     "content": "# 8D-2026-001 装配错位（D-04）整改报告\n\n- 文档标识：8D-2026-001\n- 报告类型：8D 历史整改报告（已结案）\n- 发生日期：2026-08-12\n- 涉及产品：SA-1101 高压泵体 / HP Pump Housing\n- 发生工序：OP30 精加工 / Finish Machining（缺陷在 OP50 装配时显现）\n- 历史批次：B20260812001（历史整改案例，不是本次查询批次）\n\n## D1 团队\n质量部牵头，工艺部、生产部与设备组参与。\n\n## D2 问题描述\n历史批次 B20260812001 在 OP50 装配时出现装配错位 D-04（Assembly Misalignment）：定位孔与基准面偏移，共 18 PCS 判定报废。\n\n## D3 临时措施\n隔离同批在制品并全检定位孔位置度；暂停该工位夜班生产。\n\n## D4 根本原因\n精加工夹具定位销磨损 0.12 mm，导致 OP30 加工基准偏移；首件确认只测孔径、未测位置度，未能提前拦截。\n\n## D5/D6 永久纠正措施\n1. 定位销由 40Cr 升级为 Cr12MoV 并淬硬处理（见 ECN-2026-001）。\n2. 每班开班用位置度检具校验夹具定位销，磨损超过 0.03 mm 立即更换。\n3. 首件增加位置度与基准面确认；每 4 小时抽检 1 次并保留记录。\n\n## D7 预防再发\n将夹具定位销点检纳入 WI-OP30-001，新员工上岗前完成实操考核。\n\n## D8 验证与结案\n连续复查 3 批共 1,800 PCS，装配错位 D-04 零复发，验证措施有效，2026-08-30 结案。",
+     "documentId": 12,
+     "score": null
+    },
+    {
+     "documentName": "ECN-2026-002_SA-1102喷油器总成工艺路线V2升级",
+     "content": "# ECN-2026-002 SA-1102 喷油器总成工艺路线 V2 升级\n\n- 文档标识：ECN-2026-002\n- 文档类型：工程变更通知（ECN）\n- 发布日期：2026-09-25\n- 生效日期：2026-10-01\n- 适用范围：SA-1102 喷油器总成及同族 SA-1102A（工艺部评估后引用）\n- 关联路线：R-02 喷油器总成 V1 作废；R-03 喷油器总成 V2 启用\n\n## 变更原因\nV1 路线（R-02）缺少精加工 OP30 的标准工时管控，测试仅作为末道说明，质量追溯口径不统一。\n\n## 变更内容\n1. SA-1102 工艺路线 V1（R-02）生效至 2026-09-30 23:59:59 截止，状态置 OBSOLETE，新工单不得再引用。\n2. 新路线 V2（R-03）自 2026-10-01 00:00:00 生效，状态 ACTIVE；工序为 OP10 下料、OP20 粗加工、OP30 精加工、OP50 装配、OP60 测试。\n3. V2 增补 OP30 精加工标准工时 60 min/件；OP60 测试正式列为检验工序（is_inspection=1），标准工时 25 min/件。\n\n## 实施要求\n计划与 MES 按工单计划开工日期选用生效版本（as-of 判定）；旧工单保留 R-02 历史记录不回写；操作按 WI-OP30-001、WI-OP50-001 执行。",
+     "documentId": 18,
+     "score": null
+    }
+   ],
+   "sourceTool": "composite_get_batch_trace",
+   "arguments": {
+    "batchNo": "B20261116002"
+   },
+   "result": {
+    "found": true,
+    "batchNo": "B20261116002",
+    "message": null,
+    "head": {
+     "batchNo": "B20261116002",
+     "materialCode": "RM-0001",
+     "materialName": "合金结构钢棒 / Alloy Steel Bar",
+     "inspectionNo": "IQC-2026-0001",
+     "inspectionState": "PASS",
+     "qualityStateNote": "冻结量 = wms_batch_stock.frozen_qty 按库存记录汇总；冻结单没有数量列，因此冻结原因与冻结数量分别来自两张表。",
+     "inQty": 7416,
+     "outQty": 7516,
+     "qtyUnit": "KG",
+     "firstMovement": "2026-11-14T08:00:00+08:00",
+     "lastMovement": "2026-11-16T09:10:00+08:00",
+     "historyCount": 16,
+     "linkedWorkOrderCount": 1
+    },
+    "rows": [
+     {
+      "seq": 1,
+      "time": "2026-11-14T08:00:00+08:00",
+      "system": "WMS",
+      "recordType": "OPENING_BALANCE",
+      "recordId": "WMS-H-0037",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": null,
+      "direction": "IN",
+      "qty": 3158.0,
+      "unit": "KG",
+      "status": "OPENING_BALANCE",
+      "detail": "单据 OB-2026-11-001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 2,
+      "time": "2026-11-14T08:40:00+08:00",
+      "system": "WMS",
+      "recordType": "PURCHASE_RECEIPT",
+      "recordId": "WMS-H-0040",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": "PO-2026-0001",
+      "direction": "IN",
+      "qty": 550.0,
+      "unit": "KG",
+      "status": "PURCHASE_RECEIPT",
+      "detail": "单据 PO-2026-0001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 3,
+      "time": "2026-11-14T08:45:00+08:00",
+      "system": "WMS",
+      "recordType": "OPENING_BALANCE",
+      "recordId": "WMS-H-0042",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": null,
+      "direction": "IN",
+      "qty": 1579.0,
+      "unit": "KG",
+      "status": "OPENING_BALANCE",
+      "detail": "单据 OB-2026-11-001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 4,
+      "time": "2026-11-14T09:25:00+08:00",
+      "system": "WMS",
+      "recordType": "PURCHASE_RECEIPT",
+      "recordId": "WMS-H-0045",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": "PO-2026-0001",
+      "direction": "IN",
+      "qty": 275.0,
+      "unit": "KG",
+      "status": "PURCHASE_RECEIPT",
+      "detail": "单据 PO-2026-0001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 5,
+      "time": "2026-11-14T09:30:00+08:00",
+      "system": "WMS",
+      "recordType": "OPENING_BALANCE",
+      "recordId": "WMS-H-0047",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": null,
+      "direction": "IN",
+      "qty": 1579.0,
+      "unit": "KG",
+      "status": "OPENING_BALANCE",
+      "detail": "单据 OB-2026-11-001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 6,
+      "time": "2026-11-14T10:10:00+08:00",
+      "system": "WMS",
+      "recordType": "PURCHASE_RECEIPT",
+      "recordId": "WMS-H-0050",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": "PO-2026-0001",
+      "direction": "IN",
+      "qty": 275.0,
+      "unit": "KG",
+      "status": "PURCHASE_RECEIPT",
+      "detail": "单据 PO-2026-0001（IN），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 7,
+      "time": "2026-11-15T10:07:00+08:00",
+      "system": "QMS",
+      "recordType": "IQC",
+      "recordId": "IQC-2026-0001",
+      "batchNo": "B20261116002",
+      "workOrderNo": null,
+      "orderNo": null,
+      "direction": null,
+      "qty": null,
+      "unit": null,
+      "status": "PASS",
+      "detail": "来料检验 IQC-2026-0001 判定 PASS，检验员 张岚",
+      "sourceTool": "qms_get_iqc_result"
+     },
+     {
+      "seq": 8,
+      "time": "2026-11-16T07:40:00+08:00",
+      "system": "WMS",
+      "recordType": "WO_ISSUE",
+      "recordId": "WMS-H-0062",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": "SO-2026-0101",
+      "direction": "OUT",
+      "qty": 3808.0,
+      "unit": "KG",
+      "status": "WO_ISSUE",
+      "detail": "单据 MI-2026-0001（OUT），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 9,
+      "time": "2026-11-16T08:25:00+08:00",
+      "system": "WMS",
+      "recordType": "WO_ISSUE",
+      "recordId": "WMS-H-0068",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": "SO-2026-0101",
+      "direction": "OUT",
+      "qty": 1854.0,
+      "unit": "KG",
+      "status": "WO_ISSUE",
+      "detail": "单据 MI-2026-0001（OUT），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 10,
+      "time": "2026-11-16T09:10:00+08:00",
+      "system": "WMS",
+      "recordType": "WO_ISSUE",
+      "recordId": "WMS-H-0075",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": "SO-2026-0101",
+      "direction": "OUT",
+      "qty": 1854.0,
+      "unit": "KG",
+      "status": "WO_ISSUE",
+      "detail": "单据 MI-2026-0001（OUT），仓库 WH-RM",
+      "sourceTool": "wms_get_batch_history"
+     },
+     {
+      "seq": 11,
+      "time": "2026-11-16T10:13:00+08:00",
+      "system": "QMS",
+      "recordType": "PROCESS_DEFECT",
+      "recordId": "DF-0001",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": 2.0,
+      "unit": "PCS",
+      "status": "报废",
+      "detail": "制程不良 D-04 装配错位 / Assembly Misalignment",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "seq": 12,
+      "time": "2026-11-16T11:26:00+08:00",
+      "system": "QMS",
+      "recordType": "PROCESS_DEFECT",
+      "recordId": "DF-0002",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": 5.0,
+      "unit": "PCS",
+      "status": "让步接收",
+      "detail": "制程不良 D-07 毛刺 / Burr",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "seq": 13,
+      "time": "2026-11-16T12:13:00+08:00",
+      "system": "QMS",
+      "recordType": "NCR",
+      "recordId": "NCR-2026-0005",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": null,
+      "unit": null,
+      "status": "OPEN",
+      "detail": "不合格单处置 报废，CAPA [CAPA-2026-0001]",
+      "sourceTool": "qms_get_ncr"
+     },
+     {
+      "seq": 14,
+      "time": "2026-11-16T12:39:00+08:00",
+      "system": "QMS",
+      "recordType": "PROCESS_DEFECT",
+      "recordId": "DF-0003",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": 4.0,
+      "unit": "PCS",
+      "status": "PENDING",
+      "detail": "制程不良 D-02 表面划伤 / Surface Scratch",
+      "sourceTool": "qms_get_process_defect"
+     },
+     {
+      "seq": 15,
+      "time": "2026-11-16T13:26:00+08:00",
+      "system": "QMS",
+      "recordType": "NCR",
+      "recordId": "NCR-2026-0001",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": null,
+      "unit": null,
+      "status": "CLOSED",
+      "detail": "不合格单处置 让步接收，CAPA []",
+      "sourceTool": "qms_get_ncr"
+     },
+     {
+      "seq": 16,
+      "time": "2026-11-16T13:52:00+08:00",
+      "system": "QMS",
+      "recordType": "PROCESS_DEFECT",
+      "recordId": "DF-0004",
+      "batchNo": "B20261116002",
+      "workOrderNo": "WO-20261116-001",
+      "orderNo": null,
+      "direction": null,
+      "qty": 5.0,
+      "unit": "PCS",
+      "status": "返工",
+      "detail": "制程不良 D-05 密封泄漏 / Seal Leakage",
+      "sourceTool": "qms_get_process_defect"
+     }
+    ],
+    "links": {
+     "workOrders": [
+      {
+       "workOrderNo": "WO-20261116-001",
+       "materialCode": "SA-1101",
+       "planQty": 600.0,
+       "quantityUnit": "PCS",
+       "status": "CLOSED",
+       "currentOperation": null,
+       "completion": "已报工 5/5 道工序",
+       "sourceTool": "mes_get_work_order"
+      }
+     ],
+     "salesOrders": [
+      "SO-2026-0101"
+     ],
+     "inspections": [
+      "IQC-2026-0001"
+     ],
+     "ncrs": [
+      "NCR-2026-0001",
+      "NCR-2026-0005"
+     ]
+    },
+    "inspections": [
+     {
+      "kind": "IQC",
+      "inspectionNo": "IQC-2026-0001",
+      "stepNo": null,
+      "batchNo": "B20261116002",
+      "judgment": "PASS",
+      "judgmentRaw": "PASS",
+      "inspector": "张岚",
+      "time": "2026-11-15T10:07:00+08:00",
+      "sourceTool": "qms_get_iqc_result"
+     }
+    ],
+    "ncrs": [
+     {
+      "ncrNo": "NCR-2026-0001",
+      "workOrderNo": "WO-20261116-001",
+      "batchNo": "B20261116002",
+      "disposition": "让步接收",
+      "status": "CLOSED",
+      "createdTime": "2026-11-16T13:26:00+08:00",
+      "capas": [],
+      "sourceTool": "qms_get_ncr"
+     },
+     {
+      "ncrNo": "NCR-2026-0005",
+      "workOrderNo": "WO-20261116-001",
+      "batchNo": "B20261116002",
+      "disposition": "报废",
+      "status": "OPEN",
+      "createdTime": "2026-11-16T12:13:00+08:00",
+      "capas": [
+       "CAPA-2026-0001"
+      ],
+      "sourceTool": "qms_get_ncr"
+     }
+    ],
+    "conflicts": [
+     {
+      "topic": "IQC_PASS_VS_NCR",
+      "subject": "B20261116002",
+      "sideA": "来料检验结论 PASS（IQC-2026-0001）",
+      "sideB": "存在不合格单 [NCR-2026-0001, NCR-2026-0005]",
+      "action": "两侧并列呈现，不裁决（可能是不同检验阶段或范围差异，CFL-010）"
+     }
+    ],
+    "warnings": [
+     {
+      "code": "QTY_MISMATCH",
+      "field": "wms.batch_stock.wms_batch_stock.available_qty",
+      "detail": "账面结存（可用 0.000 + 冻结 0.000 + 在检 0.000 = 0.000）与履历汇总（IN 7416.000 - OUT 7516.000 = -100.000）不一致：以 wms_batch_history 汇总为准，不得自动改写库存表，也不得把差额补进任一字段（WMS-D-027/028）。"
+     },
+     {
+      "code": "QTY_MISMATCH",
+      "field": "wms.batch_history.wms_batch_history.qty",
+      "detail": "出库合计（7516.000）大于入库合计（7416.000），净差 -100.000 KG：疑似领料超发，只作矛盾提示，不补入库、不改数量（WMS-D-028）。"
+     },
+     {
+      "code": "REGISTERED_ISSUE_qty_mismatch",
+      "field": "wms.batch_history.qty",
+      "detail": "已登记脏数据 WMS-D-028（原值 3808.000）：处理口径 领料量大于入库量（超发 100）：进冲突清单，不得反推补一笔入库"
+     },
+     {
+      "code": "ZH_EN_MIXED",
+      "field": "qms.iqc.qms_inspection[IQC-2026-0001].remark",
+      "detail": "备注为中英混排或纯英文（ZH_EN）：原样返回，不翻译、不改写（QMS-D-005）。"
+     },
+     {
+      "code": "UNIT_SYNONYM",
+      "field": "qms.iqc.qms_inspection_item[IQC-2026-0001-02].measured_unit",
+      "detail": "实测单位「mm」已归一为 MM（只是别名写法，数值未换算，原值保留，QMS-D-009）。"
+     },
+     {
+      "code": "UNIT_MIXED",
+      "field": "mes.work_order[WO-20261116-001].mes_work_report.qty_unit",
+      "detail": "本工单报工出现 2 种计量单位：PCS / 件。直接相加会得到无意义的数字，引用前必须先按单位分组。"
+     },
+     {
+      "code": "DISPOSITION_PENDING",
+      "field": "mes.work_order[WO-20261116-001].mes_defect_record.disposition",
+      "detail": "有 1 条不良尚未给出处置结论（disposition=PENDING），这些不良是否计入报废/返工尚未确定。"
+     },
+     {
+      "code": "ZH_EN_MIXED",
+      "field": "mes.work_order[WO-20261116-001].mes_defect_record.disposition",
+      "detail": "处置结论中英文混用（报废 / 让步接收 / PENDING / 返工），聚合时需先归一。"
+     }
+    ],
+    "undetermined": [],
+    "sourceCalls": [
+     {
+      "source": "wms",
+      "tool": "wms_get_batch_quality_state",
+      "ok": true,
+      "elapsedMs": 367,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_get_batch_stock",
+      "ok": true,
+      "elapsedMs": 301,
+      "error": null
+     },
+     {
+      "source": "wms",
+      "tool": "wms_get_batch_history",
+      "ok": true,
+      "elapsedMs": 355,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_material",
+      "ok": true,
+      "elapsedMs": 292,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_iqc_result",
+      "ok": true,
+      "elapsedMs": 384,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_ncr",
+      "ok": true,
+      "elapsedMs": 385,
+      "error": null
+     },
+     {
+      "source": "mes",
+      "tool": "mes_get_work_order",
+      "ok": true,
+      "elapsedMs": 367,
+      "error": null
+     },
+     {
+      "source": "mes",
+      "tool": "mes_get_wo_defect",
+      "ok": true,
+      "elapsedMs": 205,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_process_defect",
+      "ok": true,
+      "elapsedMs": 389,
+      "error": null
+     },
+     {
+      "source": "qms",
+      "tool": "qms_get_ncr",
+      "ok": true,
+      "elapsedMs": 327,
+      "error": null
+     },
+     {
+      "source": "erp",
+      "tool": "erp_query_sales_order",
+      "ok": true,
+      "elapsedMs": 398,
+      "error": null
+     }
+    ],
+    "internalCalls": {
+     "totalCalls": 11,
+     "bySource": {
+      "mes": 2,
+      "erp": 2,
+      "wms": 3,
+      "qms": 4
+     }
+    },
+    "joinNote": "跨系统 join 已在服务端完成（批次号/工单号/销售订单号为连接键），模型只需按 rows 的顺序转述，不得自行再拼一次 join，也不得用单系统工具重复取数。",
+    "caliber": "口径：批次追溯以 WMS 批次为锚点（批次头 + 出入库履历 + 质量状态），经履历里的关联工单号与批次号挂到 MES 工单/不良、QMS 来料与制程检验、NCR；同一事实多来源并列（不合并、不裁决），缺失一律 null（不补 0），孤儿批次原样呈现并标注；历史/经验类结论不在本视图范围（需 T21 检索层）。",
+    "retrievedAt": "2026-12-21T14:29:55.4762293+08:00"
+   }
+  }
+ }
+}

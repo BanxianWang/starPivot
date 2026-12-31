@@ -1,0 +1,303 @@
+server:
+  port: 48080
+
+--- #################### 数据库相关配置 ####################
+spring:
+  autoconfigure:
+    # noinspection SpringBootApplicationYaml
+    exclude:
+      - org.springframework.boot.autoconfigure.quartz.QuartzAutoConfiguration # 默认 local 环境，不开启 Quartz 的自动配置
+      - org.springframework.ai.vectorstore.qdrant.autoconfigure.QdrantVectorStoreAutoConfiguration # 禁用 AI 模块的 Qdrant，手动创建
+      - org.springframework.ai.vectorstore.milvus.autoconfigure.MilvusVectorStoreAutoConfiguration # 禁用 AI 模块的 Milvus，手动创建
+      - org.springaicommunity.qianfan.autoconfigure.QianFanImageAutoConfiguration
+      - org.springaicommunity.qianfan.autoconfigure.QianFanChatAutoConfiguration
+      - org.springaicommunity.qianfan.autoconfigure.QianFanEmbeddingAutoConfiguration
+      - org.springaicommunity.moonshot.autoconfigure.MoonshotChatAutoConfiguration
+      - org.springframework.ai.model.minimax.autoconfigure.MiniMaxChatAutoConfiguration
+      - org.springframework.ai.model.minimax.autoconfigure.MiniMaxEmbeddingAutoConfiguration
+      - org.springframework.ai.model.zhipuai.autoconfigure.ZhiPuAiChatAutoConfiguration
+      - org.springframework.ai.model.zhipuai.autoconfigure.ZhiPuAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.zhipuai.autoconfigure.ZhiPuAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
+      - org.springframework.ai.model.deepseek.autoconfigure.DeepSeekChatAutoConfiguration
+      - org.springframework.ai.model.azure.openai.autoconfigure.AzureOpenAiChatAutoConfiguration
+      - org.springframework.ai.model.azure.openai.autoconfigure.AzureOpenAiEmbeddingAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeChatAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeEmbeddingAutoConfiguration
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeImageAutoConfiguration
+  # 数据源配置项
+  datasource:
+    druid: # Druid 【监控】相关的全局配置
+      web-stat-filter:
+        enabled: true
+      stat-view-servlet:
+        enabled: true
+        allow: # 设置白名单，不填则允许所有访问
+        url-pattern: /druid/*
+        login-username: ${DRUID_CONSOLE_USERNAME:}
+        login-password: ${DRUID_CONSOLE_PASSWORD:}
+      filter:
+        stat:
+          enabled: true
+          log-slow-sql: true # 慢 SQL 记录
+          slow-sql-millis: 100
+          merge-sql: true
+        wall:
+          config:
+            multi-statement-allow: true
+    dynamic: # 多数据源配置
+      druid: # Druid 【连接池】相关的全局配置
+        initial-size: 1 # 初始连接数
+        min-idle: 1 # 最小连接池数量
+        max-active: 20 # 最大连接池数量
+        max-wait: 60000 # 配置获取连接等待超时的时间，单位：毫秒（1 分钟）
+        time-between-eviction-runs-millis: 60000 # 配置间隔多久才进行一次检测，检测需要关闭的空闲连接，单位：毫秒（1 分钟）
+        min-evictable-idle-time-millis: 600000 # 配置一个连接在池中最小生存的时间，单位：毫秒（10 分钟）
+        max-evictable-idle-time-millis: 1800000 # 配置一个连接在池中最大生存的时间，单位：毫秒（30 分钟）
+        validation-query: SELECT 1 FROM DUAL # 配置检测连接是否有效
+        test-while-idle: true
+        test-on-borrow: false
+        test-on-return: false
+        pool-prepared-statements: true # 是否开启 PreparedStatement 缓存
+        max-pool-prepared-statement-per-connection-size: 20 # 每个连接缓存的 PreparedStatement 数量
+      primary: master
+      datasource:
+        master:
+         url: ${STARPIVOT_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_db?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true}
+         username: ${STARPIVOT_DB_USERNAME:starpivot}
+         password: ${STARPIVOT_DB_PASSWORD:change-me}
+        slave: # 模拟从库，可根据自己需要修改
+          lazy: true # 开启懒加载，保证启动速度
+          url: ${STARPIVOT_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_db?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true}
+          username: ${STARPIVOT_DB_USERNAME:starpivot}
+          password: ${STARPIVOT_DB_PASSWORD:change-me}
+
+
+  # Redis 配置。Redisson 默认的配置足够使用，一般不需要进行调优
+  data:
+    redis:
+      host: ${STARPIVOT_REDIS_HOST:127.0.0.1}
+      port: ${STARPIVOT_REDIS_PORT:6379}
+      database: ${STARPIVOT_REDIS_DATABASE:0}
+      password: ${STARPIVOT_REDIS_PASSWORD:}
+
+--- #################### 定时任务相关配置 ####################
+
+# Quartz 配置项，对应 QuartzProperties 配置类
+spring:
+  quartz:
+    auto-startup: true # 本地开发环境，尽量不要开启 Job
+    scheduler-name: schedulerName # Scheduler 名字。默认为 schedulerName
+    job-store-type: jdbc # Job 存储器类型。默认为 memory 表示内存，可选 jdbc 使用数据库。
+    wait-for-jobs-to-complete-on-shutdown: true # 应用关闭时，是否等待定时任务执行完成。默认为 false ，建议设置为 true
+    properties: # 添加 Quartz Scheduler 附加属性，更多可以看 http://www.quartz-scheduler.org/documentation/2.4.0-SNAPSHOT/configuration.html 文档
+      org:
+        quartz:
+          # Scheduler 相关配置
+          scheduler:
+            instanceName: schedulerName
+            instanceId: AUTO # 自动生成 instance ID
+          # JobStore 相关配置
+          jobStore:
+            # JobStore 实现类。可见博客：https://blog.csdn.net/weixin_42458219/article/details/122247162
+            class: org.springframework.scheduling.quartz.LocalDataSourceJobStore
+            isClustered: true # 是集群模式
+            clusterCheckinInterval: 15000 # 集群检查频率，单位：毫秒。默认为 15000，即 15 秒
+            misfireThreshold: 60000 # misfire 阀值，单位：毫秒。
+          # 线程池相关配置
+          threadPool:
+            threadCount: 25 # 线程池大小。默认为 10 。
+            threadPriority: 5 # 线程优先级
+            class: org.quartz.simpl.SimpleThreadPool # 线程池类型
+    jdbc: # 使用 JDBC 的 JobStore 的时候，JDBC 的配置
+      initialize-schema: NEVER # 是否自动使用 SQL 初始化 Quartz 表结构。这里设置成 never ，我们手动创建表结构。
+
+--- #################### 消息队列相关 ####################
+
+# rocketmq 配置项，对应 RocketMQProperties 配置类
+rocketmq:
+  name-server: 127.0.0.1:9876 # RocketMQ Namesrv
+
+spring:
+  # RabbitMQ 配置项，对应 RabbitProperties 配置类
+  rabbitmq:
+    host: ${STARPIVOT_RABBITMQ_HOST:127.0.0.1}
+    port: ${STARPIVOT_RABBITMQ_PORT:5672}
+    username: ${STARPIVOT_RABBITMQ_USERNAME:guest}
+    password: ${STARPIVOT_RABBITMQ_PASSWORD:change-me}
+  # Kafka 配置项，对应 KafkaProperties 配置类
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092 # 指定 Kafka Broker 地址，可以设置多个，以逗号分隔
+
+--- #################### 服务保障相关配置 ####################
+
+# Lock4j 配置项
+lock4j:
+  acquire-timeout: 3000 # 获取分布式锁超时时间，默认为 3000 毫秒
+  expire: 30000 # 分布式锁的超时时间，默认为 30000 毫秒
+
+--- #################### 监控相关配置 ####################
+
+# Actuator 监控端点的配置项
+management:
+  endpoints:
+    web:
+      base-path: /actuator # Actuator 提供的 API 接口的根目录。默认为 /actuator
+      exposure:
+        include: '*' # 需要开放的端点。默认值只打开 health 和 info 两个端点。通过设置 * ，可以开放所有端点。
+
+# Spring Boot Admin 配置项
+spring:
+  boot:
+    admin:
+      # Spring Boot Admin Client 客户端的相关配置
+      client:
+        url: http://127.0.0.1:${server.port}/${spring.boot.admin.context-path} # 设置 Spring Boot Admin Server 地址
+        instance:
+          service-host-type: IP # 注册实例时，优先使用 IP [IP, HOST_NAME, CANONICAL_HOST_NAME]
+        username: ${STARPIVOT_ADMIN_CLIENT_USERNAME:admin}
+        password: ${STARPIVOT_ADMIN_CLIENT_PASSWORD:change-me}
+      # Spring Boot Admin Server 服务端的相关配置
+      context-path: /admin # 配置 Spring
+      # 允许嵌入 iframe 的域名（支持通配符），实际部署时，可以改为 "'self' [你的公网域名]"
+      frame-ancestors: "'self' localhost localhost:48080 127.0.0.1 127.0.0.1:48080"
+
+# 日志文件配置
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    # 配置自己写的 MyBatis Mapper 打印日志
+    com.starpivot.module.bpm.dal.mysql: debug
+    com.starpivot.module.infra.dal.mysql: debug
+    com.starpivot.module.infra.dal.mysql.logger.ApiErrorLogMapper: INFO # 配置 ApiErrorLogMapper 的日志级别为 info，避免和 GlobalExceptionHandler 重复打印
+    com.starpivot.module.infra.dal.mysql.job.JobLogMapper: INFO # 配置 JobLogMapper 的日志级别为 info
+    com.starpivot.module.infra.dal.mysql.file.FileConfigMapper: INFO # 配置 FileConfigMapper 的日志级别为 info
+    com.starpivot.module.pay.dal.mysql: debug
+    com.starpivot.module.pay.dal.mysql.notify.PayNotifyTaskMapper: INFO # 配置 PayNotifyTaskMapper 的日志级别为 info
+    com.starpivot.module.system.dal.mysql: debug
+    com.starpivot.module.system.dal.mysql.sms.SmsChannelMapper: INFO # 配置 SmsChannelMapper 的日志级别为 info
+    com.starpivot.module.tool.dal.mysql: debug
+    com.starpivot.module.member.dal.mysql: debug
+    com.starpivot.module.trade.dal.mysql: debug
+    com.starpivot.module.promotion.dal.mysql: debug
+    com.starpivot.module.statistics.dal.mysql: debug
+    com.starpivot.module.crm.dal.mysql: debug
+    com.starpivot.module.erp.dal.mysql: debug
+    com.starpivot.module.mes.dal.mysql: debug
+    com.starpivot.module.wms.dal.mysql: debug
+    com.starpivot.module.iot.dal.mysql: debug
+    com.starpivot.module.iot.dal.tdengine: DEBUG
+    com.starpivot.module.iot.service.rule: debug
+    com.starpivot.module.ai.dal.mysql: debug
+    com.starpivot.module.im.dal.mysql: debug
+    org.springframework.context.support.PostProcessorRegistrationDelegate: ERROR # TODO 演示用户：先禁用，Spring Boot 3.X 存在部分错误的 WARN 提示
+
+debug: false
+
+--- #################### 第三方登录示例配置（按需填写） ####################
+# 以下均为示例占位符；启用第三方登录前请通过环境变量注入真实凭据。
+wx:
+  mp:
+    app-id: ${WX_MP_APP_ID:your-wx-mp-app-id}
+    secret: ${WX_MP_APP_SECRET:change-me}
+    config-storage:
+      type: RedisTemplate
+      key-prefix: wx_mp
+      http-client-type: HttpComponents
+  miniapp:
+    appid: ${WX_MINIAPP_APP_ID:your-wx-miniapp-app-id}
+    secret: ${WX_MINIAPP_APP_SECRET:change-me}
+    config-storage:
+      type: RedisTemplate
+      key-prefix: wx_ma
+      http-client-type: HttpComponents
+
+--- #################### 星枢相关配置 ####################
+
+# 星枢配置项，设置当前项目所有自定义的配置
+starpivot:
+  captcha:
+    enable: false # 本地环境，暂时关闭图片验证码，方便登录等接口的测试；
+  security:
+    mock-enable: ${STARPIVOT_SECURITY_MOCK_ENABLE:false}
+    mock-secret: ${STARPIVOT_SECURITY_MOCK_SECRET:}
+  pay:
+    order-notify-url: https://example.com/admin-api/pay/notify/order
+    refund-notify-url: https://example.com/admin-api/pay/notify/refund
+    transfer-notify-url: https://example.com/admin-api/pay/notify/transfer
+  access-log: # 访问日志的配置项
+    enable: false
+  demo: false # 关闭演示模式
+  verifier: # T24：输出校验器（Python 包 demo/starPivot-verifier）；比对失败重生成一次，仍失败降级为结构化表格直出
+    enable: true
+    python: python
+    home: ${STARPIVOT_VERIFIER_HOME:../verifier}
+    timeout-ms: 30000
+  ai:
+    adaptive:
+      export: # T56 / FR-46、NFR-10：报表导出 XLSX
+        # 同步导出阈值（视图行数）；超过则同步接口拒绝，前端改走后台任务并显示进度
+        sync-row-threshold: 5000
+        # 后台导出任务与内存文件保留秒数（过期自动清理）
+        job-ttl-seconds: 900
+        # T59 / FR-49：看板导出 PDF（A4；本地中文字体子集嵌入，矢量绘制，无公网资源）
+        # 同步导出的页数阈值；超过则同步接口拒绝，前端走后台任务并显示进度（NFR-10）
+        pdf-sync-page-threshold: 20
+        # 可选：指定可嵌入的 TTF 中文字体；留空自动探测 Windows simhei.ttf / Deng.ttf
+        pdf-font-path: ""
+  wxa-code:
+    env-version: develop # 小程序版本: 正式版为 "release"；体验版为 "trial"；开发版为 "develop"
+  wxa-subscribe-message:
+    miniprogram-state: developer # 跳转小程序类型：开发版为 “developer”；体验版为 “trial”为；正式版为 “formal”
+  tencent-lbs-key: ${TENCENT_LBS_KEY:}
+
+justauth:
+  enabled: ${JUSTAUTH_ENABLED:false}
+  type:
+    DINGTALK:
+      client-id: ${DINGTALK_CLIENT_ID:your-dingtalk-client-id}
+      client-secret: ${DINGTALK_CLIENT_SECRET:change-me}
+      ignore-check-redirect-uri: true
+    WECHAT_ENTERPRISE:
+      client-id: ${WECOM_CLIENT_ID:your-wecom-client-id}
+      client-secret: ${WECOM_CLIENT_SECRET:change-me}
+      agent-id: ${WECOM_AGENT_ID:1000004}
+      ignore-check-redirect-uri: true
+    WECHAT_MINI_PROGRAM:
+      client-id: ${wx.miniapp.appid}
+      client-secret: ${wx.miniapp.secret}
+      ignore-check-redirect-uri: true
+      ignore-check-state: true
+    WECHAT_MP:
+      client-id: ${wx.mp.app-id}
+      client-secret: ${wx.mp.secret}
+      ignore-check-redirect-uri: true
+    ALIPAY:
+      client-id: ${ALIPAY_CLIENT_ID:your-alipay-client-id}
+      client-secret: ${ALIPAY_CLIENT_SECRET:change-me}
+      alipay-public-key: ${ALIPAY_PUBLIC_KEY:your-alipay-public-key}
+      ignore-check-redirect-uri: true
+      ignore-check-state: true
+  cache:
+    type: REDIS
+    prefix: '${JUSTAUTH_CACHE_PREFIX:social_auth_state:}'
+    timeout: 24h
+
+---
+# MCP 客户端：把 MES-MCP 作为外部 tool provider 挂到基座上。
+# 只加配置，不改代码；新增其它查询包时同样只在这里加一个 connection，
+# 然后在【角色管理】里把该 connection 名写进角色的「MCP Client 名字」即可。
+# 注意：必须在独立文档的 spring: 下，挂到别的顶层键（如 justauth）下面不会生效。
+spring:
+  ai:
+    # V1.6 起 MCP 连接改由「AI 大模型 → MCP 客户端」页面维护（写 ai_mcp_client 表），
+    # 运行期由 McpClientManager 建连，这里必须保持关闭：
+    # 打开它会在启动时再建一套同名连接，且改配置必须重启，正是要消灭的动作（需求书 6.8 / FR-19）。
+    mcp:
+      client:
+        enabled: false

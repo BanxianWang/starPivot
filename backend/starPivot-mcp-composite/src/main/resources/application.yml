@@ -1,0 +1,76 @@
+server:
+  # 端口分配：48080 基座 / 48090 MES-MCP / 48092 ERP-MCP / 48094 WMS-MCP / 48096 QMS-MCP / 48098 MDM-MCP / 48100 composite-mcp（本服务）
+  port: 48100
+  shutdown: graceful
+
+spring:
+  application:
+    name: starPivot-mcp-composite
+
+  # 注意：本服务没有 datasource —— composite-mcp 不直连任何业务数据源，
+  # 数据一律通过下面 starpivot.composite.sources 里的 MCP 端点由四个查询包代取（需求书表 27 / FR-23）。
+  ai:
+    mcp:
+      server:
+        enabled: true
+        name: starPivot-composite-mcp
+        version: 1.0.0
+        type: SYNC
+        protocol: STREAMABLE
+        # 一次齐套视图内部要串/并 10~15 次下游调用，服务端超时必须留够，否则模型侧先超时
+        request-timeout: 60s
+        instructions: >-
+          本服务是 starPivot（星枢）领域服务层的 composite-mcp（第五个查询包），只读，不直连数据源：
+          每次调用都在服务端通过 MCP 调 MES / ERP / WMS / QMS 四个查询包代取数据，并完成跨系统字段对齐、
+          单位对齐与缺口计算（FR-23）。
+          现有 4 个工具：composite_get_sources（下游依赖自述）、composite_get_wo_kitting（齐套视图）、
+          composite_get_batch_trace（批次追溯视图）、composite_get_wo_quality（工单质量视图）。
+          三套视图都在服务端完成跨系统 join，返回已对齐的行集，模型不得再自己拼 join 或重复调用单系统工具。
+          齐套视图一次调用即返回「工单齐套吗、哪些料还在检验中」所需的全部结果：verdict 只有
+          KITTED / SHORT / UNDETERMINED 三种；需求量按「计划数量 × BOM 单位用量 × (1 + 损耗率/100)」计算，
+          损耗率缺失时只给下限；可用量取 WMS 源值，不按在库−冻结−在检推算；缺失字段返回 null（表示源系统未记录），
+          不补 0；不跨单位相加，单位不一致时并列列出并标 UNIT_CONFLICT，不换算。
+          冲突、数据质量告警、无法判定原因必须随答案一并转述，不得裁决、不得隐藏、不得挑一个值充当结论。
+          齐套口径以 文档/AI文档/starPivot齐套口径说明_V1.0.md 为唯一来源，本服务不另立一套。
+        streamable-http:
+          mcp-endpoint: /mcp
+          keep-alive-interval: 30s
+
+starpivot:
+  composite:
+    # 单次下游工具调用超时
+    request-timeout: 30s
+    # 逐子件并行取数的线程数；排障时可改 1 变成串行
+    parallelism: 4
+    # 下游依赖全部是 MCP 端点；required=false 的包不可用时只标注，不把整张视图判成无法判定
+    sources:
+      mes:
+        display-name: MES-MCP
+        url: http://127.0.0.1:48090/mcp
+        required: true
+      erp:
+        display-name: ERP-MCP
+        url: http://127.0.0.1:48092/mcp
+        required: true
+      wms:
+        display-name: WMS-MCP
+        url: http://127.0.0.1:48094/mcp
+        required: true
+      qms:
+        display-name: QMS-MCP
+        url: http://127.0.0.1:48096/mcp
+        required: true
+      mdm:
+        display-name: MDM-MCP
+        url: http://127.0.0.1:48098/mcp
+        # 主数据映射源只用于单位/编码冲突确认，不可用时不影响主体结论，只标注
+        required: false
+
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    root: INFO
+    com.starpivot.mcp.composite: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

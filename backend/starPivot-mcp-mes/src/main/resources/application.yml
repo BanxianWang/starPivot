@@ -1,0 +1,55 @@
+server:
+  port: 48090
+  shutdown: graceful
+
+spring:
+  application:
+    name: starPivot-mcp-mes
+
+  # 只读数据源：账号 starpivot_mock_ro 在 MySQL 侧仅有 starpivot_mes_mock 的 SELECT 权限，
+  # 即使代码写错也无法落库。配置里的 read-only 只是第二道保险。
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${STARPIVOT_MCP_MES_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_mes_mock?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&readOnly=true}
+    username: ${STARPIVOT_MCP_DB_USERNAME:starpivot_mock_ro}
+    password: ${STARPIVOT_MCP_DB_PASSWORD:change-me}
+    hikari:
+      pool-name: mes-mcp-ro
+      maximum-pool-size: 4
+      minimum-idle: 1
+      read-only: true
+      connection-timeout: 5000
+
+  ai:
+    mcp:
+      server:
+        enabled: true
+        name: starPivot-mes-mcp
+        version: 1.0.0
+        type: SYNC
+        # Streamable HTTP（MCP 2025-03-26 起的现行传输）：单端点 /mcp，
+        # 请求级会话（Mcp-Session-Id 头），过网关/负载均衡比 SSE 稳，断线也不需要重建长连接。
+        protocol: STREAMABLE
+        request-timeout: 15s
+        instructions: >-
+          本服务是 starPivot（星枢）的 MES-MCP 查询包，只覆盖 MES 单系统，全部工具只读。
+          工具返回中任何字段为 null 都表示「源系统未记录」，不是 0，也不是空字符串；
+          引用数据前必须先读 warnings 与 registeredIssues。单工单工具要求完整工单号（WO-YYYYMMDD-NNN），
+          不支持前缀、日期片段或物料名模糊匹配；只有日期或物料时，先调 mes_list_work_orders
+          按日期区间或完整物料编码列出候选，由结果确认真实完整单号，禁止自行拼接编号。
+          本服务只回答 MES 侧事实，不跨系统推断 ERP/WMS/QMS 的数据。
+          主数据映射（FR-26）：编码 / 单位 / 批号 / 检验单归属以共享映射源 starpivot_mdm_mock
+          （sourceId=MDM-STARPIVOT-2026）为唯一口径，本包不维护本地映射表；解析不确定时由 MDM-MCP 返回 CONFLICT，
+          不得静默取默认值。
+        streamable-http:
+          mcp-endpoint: /mcp
+          keep-alive-interval: 30s
+
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    root: INFO
+    com.starpivot.mcp.mes: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

@@ -1,0 +1,2 @@
+com.starpivot.framework.redis.config.StarPivotRedisAutoConfiguration
+com.starpivot.framework.redis.config.StarPivotCacheAutoConfiguration

@@ -1,0 +1,43 @@
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+.flattened-pom.xml
+
+# Node / frontend
+node_modules/
+dist/
+dist-*/
+*.tsbuildinfo
+.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs / local runtime
+logs/
+backend/logs/
+*.log
+
+# Local environment and secrets (sanitized templates are tracked)
+.env.local
+.env.*.local
+!.env.example
+!frontend/.env.local
+backend/script/docker/.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks

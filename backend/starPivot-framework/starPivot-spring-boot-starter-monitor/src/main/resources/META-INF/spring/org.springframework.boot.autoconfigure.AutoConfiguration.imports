@@ -1,0 +1,2 @@
+com.starpivot.framework.tracer.config.StarPivotTracerAutoConfiguration
+com.starpivot.framework.tracer.config.StarPivotMetricsAutoConfiguration

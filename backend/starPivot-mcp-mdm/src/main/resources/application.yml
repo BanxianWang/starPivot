@@ -1,0 +1,52 @@
+server:
+  # 端口分配：48080 基座 / 48090 MES-MCP / 48092 ERP-MCP / 48094 WMS-MCP / 48096 QMS-MCP / 48098 MDM-MCP（本服务）
+  port: 48098
+  shutdown: graceful
+
+spring:
+  application:
+    name: starPivot-mcp-mdm
+
+  # 只读数据源：账号 starpivot_mock_ro 在 MySQL 侧仅有 SELECT；本服务是全局唯一映射源。
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${STARPIVOT_MCP_MDM_DB_URL:jdbc:mysql://127.0.0.1:3306/starpivot_mdm_mock?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&readOnly=true}
+    username: ${STARPIVOT_MCP_DB_USERNAME:starpivot_mock_ro}
+    password: ${STARPIVOT_MCP_DB_PASSWORD:change-me}
+    hikari:
+      pool-name: mdm-mcp-ro
+      maximum-pool-size: 4
+      minimum-idle: 1
+      read-only: true
+      connection-timeout: 5000
+
+  ai:
+    mcp:
+      server:
+        enabled: true
+        name: starPivot-mdm-mcp
+        version: 1.0.0
+        type: SYNC
+        protocol: STREAMABLE
+        request-timeout: 15s
+        instructions: >-
+          本服务是 starPivot（星枢）的共享主数据映射服务，只读，是全局唯一的映射源
+          （sourceId=MDM-STARPIVOT-2026，库 starpivot_mdm_mock）。四个查询包不各自维护映射表，统一引用这里。
+          现有 5 个工具：mdm_get_source（映射源自述）、mdm_resolve_material（物料与双编码）、
+          mdm_resolve_unit（单位别名与换算、物料单位冲突）、mdm_resolve_batch_no（批号与格式）、
+          mdm_resolve_inspection_no（检验单契约归属）。
+          返回 status 只有五种：RESOLVED（唯一命中）、CONFLICT（两值并存，必须并列两侧值 + 来源，禁止择一）、
+          NOT_FOUND（映射源没有，禁止猜测/补建/取默认值）、OUT_OF_CONTRACT（契约登记为越界）、INVALID_ARGUMENT。
+          任何情况下都不得把 CONFLICT 静默解析成一个值，也不得把 NOT_FOUND 当成默认值（FR-26）。
+        streamable-http:
+          mcp-endpoint: /mcp
+          keep-alive-interval: 30s
+
+logging:
+  file:
+    name: ${STARPIVOT_LOG_DIR:./logs}/${spring.application.name}.log
+  level:
+    root: INFO
+    com.starpivot.mcp.mdm: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

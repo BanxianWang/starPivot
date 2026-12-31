@@ -1,0 +1,2 @@
+com.starpivot.framework.quartz.config.StarPivotQuartzAutoConfiguration
+com.starpivot.framework.quartz.config.StarPivotAsyncAutoConfiguration
